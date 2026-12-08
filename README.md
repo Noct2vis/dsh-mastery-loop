@@ -17,7 +17,7 @@ dsh plugin --profile web add dsh-mastery-loop
 在装有 Codex CLI 的电脑上运行：
 
 ```bash
-codex plugin marketplace add Noct2vis/dsh-mastery-loop --ref v0.5.1
+codex plugin marketplace add Noct2vis/dsh-mastery-loop --ref v0.5.2
 codex plugin add malo@noct2vis-study
 ```
 
@@ -61,7 +61,7 @@ codex plugin add malo@noct2vis-study
 
 在「筛选与外观」里选择「掌握度」，可按生成时的复习账本着色。勾选「按直接后置数调整大小」可找出被多处依赖的点。「关系与布局」可指定追踪的方向和跳数。
 
-底部的「讲次回放」按配置的课程顺序、讲次名的自然顺序逐步展开；归属多个讲次的点在最早匹配的讲次出现。拖动节点后，同一浏览器会记住位置。「还原拖动过的节点」恢复分层布局。SVG 和 PNG 导出当前筛选范围的整张图，保留着色、邻域高亮和布局。
+底部的「拓扑播放」从无前置的知识点开始，按层逐点展开并定位到当前笔记。每条箭头都从上方的前置指向下方的后置，虚线表示任选前置。筛选课程、讲次或标签后，只播放范围内的点，保持它们在全图中的相对顺序。同层节点可以左右拖动，浏览器会记住横向位置。「还原拖动过的节点」恢复初始布局。SVG 和 PNG 导出当前可见范围，保留箭头与高亮。
 
 生成命令为 `node <shared>/scripts/render-graph.mjs <工作区根>`。账本可省略。可用 `--out <文件>` 改变 HTML 输出位置，用 `--vault <Obsidian 库名>` 指定跳转所用的库名（默认取工作区目录名）。
 

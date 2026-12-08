@@ -180,7 +180,7 @@ aliases: ["Backpropagation"]
 | 脚本 | 干什么 | 谁触发 |
 | --- | --- | --- |
 | `graph.mjs` | 读写 `sys/graph.json`；八项校验；算分层（`--layers`）；由图渲染两段 | agent |
-| `render-graph.mjs` | 读图、拓扑层、笔记分类与可选的复习账本，生成离线 `sys/graph.html`。支持按讲次回放、查看掌握度、定位上下游与导出 SVG / PNG。用 `--out <文件>` 指定输出，用 `--vault <库名>` 设置 Obsidian 跳转目标。 | agent（想看时） |
+| `render-graph.mjs` | 读图、分层文件、笔记分类与可选的复习账本，生成离线 `sys/graph.html`。图谱按全部箭头分层，支持按拓扑序逐点播放、同层横向拖动、查看掌握度、定位上下游与导出 SVG / PNG。用 `--out <文件>` 指定输出，用 `--vault <库名>` 设置 Obsidian 跳转目标。 | agent（想看时） |
 | `review.mjs` | 重审候选（指纹 / 邻域 / 老化）、写清单、盖 `reviewedAt`/`fp` | agent |
 | `aggregate.mjs` | 从 `归属` + 图聚合 MOC / 索引的**机器区** | agent |
 | `scan.mjs` | 扫库六项（见第七节；链接**只查 `kb/`**）；读 `state.jsonl` **按哈希跳过没变的**；发现坏链接就提示跑 `rewrite-links.mjs` | agent |

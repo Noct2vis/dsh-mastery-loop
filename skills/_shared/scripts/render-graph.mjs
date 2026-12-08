@@ -79,14 +79,13 @@ function main() {
     });
   }
 
-  const names = Object.keys(decks.depth);
-  const index = new Set(names);
-  const layers = decks.layers || [];
+  const index = new Set([...Object.keys(decks.depth), ...notes.keys()]);
+  const names = [...index].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true }));
 
   const preds = new Map(names.map((n) => [n, []]));
   const succs = new Map(names.map((n) => [n, []]));
   const addLink = (a, b) => {
-    if (!index.has(a) || !index.has(b)) return;
+    if (!index.has(a) || !index.has(b)) throw new Error(`先修关系缺少知识点：${a} → ${b}，请运行 graph.mjs check 检查图数据`);
     preds.get(b).push(a);
     succs.get(a).push(b);
   };
@@ -96,7 +95,26 @@ function main() {
     for (const o of Array.isArray(g && g.of) ? g.of : []) addLink(noteName(o), to);
   }
 
-  const order = layers.map((l) => [...l]);
+  // 学习层允许 OR 组的任一选项解锁。图上的每条箭头（含每个 OR 选项）
+  // 都要向下，因此每轮只放入所有入边已处理的节点。
+  const remaining = new Map(names.map(n => [n, preds.get(n).length]));
+  const order = [];
+  let layer = names.filter(n => remaining.get(n) === 0);
+  let placed = 0;
+  while (layer.length) {
+    order.push(layer);
+    placed += layer.length;
+    const following = [];
+    for (const source of layer) {
+      for (const target of succs.get(source)) {
+        const count = remaining.get(target) - 1;
+        remaining.set(target, count);
+        if (count === 0) following.push(target);
+      }
+    }
+    layer = following;
+  }
+  if (placed !== names.length) return fail('先修图存在有向环，无法生成拓扑播放顺序。请先运行 graph.mjs check 检查图数据。');
   const posOf = new Map();
   order.forEach((l) => l.forEach((n, i) => posOf.set(n, i)));
   for (let round = 0; round < 4; round++) {
@@ -169,7 +187,7 @@ function main() {
     return fail(`写不了 ${out}：${err.message}`);
   }
   console.log(`✅ 已生成 ${out}`);
-  console.log(`   节点 ${nodes.length} · 边 ${data.edges.length} · OR 组 ${data.groups.length} · 层 ${layers.length}`);
+  console.log(`   节点 ${nodes.length} · 边 ${data.edges.length} · OR 组 ${data.groups.length} · 拓扑层 ${order.length}`);
   return 0;
 }
 

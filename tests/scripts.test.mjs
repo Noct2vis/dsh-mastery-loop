@@ -67,6 +67,32 @@ test('离线先修图对齐笔记路径、账本和任选边，两个插件快�
   }
 });
 
+test('图谱按所有有向边分层，深层任选前置先于目标，有环时保留原 HTML', (t) => {
+  const root = kb({ A: '', B: '', C: '', D: '', E: '', Isolated: '' });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const layers = { depth: { A: 0, B: 0, C: 1, D: 2, E: 1, Isolated: 0 }, layers: [['A', 'B', 'Isolated'], ['C', 'E'], ['D']] };
+  writeFileSync(join(root, 'sys', 'layers.json'), JSON.stringify(layers));
+  const edges = [{ from: 'B', to: 'C' }, { from: 'C', to: 'D' }];
+  const groups = [{ to: 'E', of: ['A', 'D'] }];
+  const graphFile = join(root, 'sys', 'graph.json');
+  const output = join(root, 'sys', 'graph.html');
+  const render = () => execFileSync(process.execPath, [join(SCRIPTS, 'render-graph.mjs'), root], { stdio: 'pipe' });
+  writeFileSync(graphFile, graph(edges, groups));
+  render();
+  const original = readFileSync(output, 'utf8');
+  const { nodes } = JSON.parse(original.match(/window\.__GRAPH_DATA__ = (.*);<\/script>/)[1]);
+  assert.equal(nodes.length, 6);
+  assert.deepEqual(nodes.map(n => n.depth), [0, 0, 0, 1, 2, 3]);
+  for (const { from, to } of [...edges, ...groups[0].of.map(from => ({ from, to: 'E' }))]) {
+    const source = nodes.findIndex(n => n.id === from);
+    const target = nodes.findIndex(n => n.id === to);
+    assert.ok(source < target && nodes[source].y < nodes[target].y, from + ' → ' + to);
+  }
+  writeFileSync(graphFile, graph([...edges, { from: 'E', to: 'B' }], groups));
+  assert.throws(render, err => err.status === 1 && err.stdout.toString().includes('有向环'));
+  assert.equal(readFileSync(output, 'utf8'), original);
+});
+
 test('graph: OR 组合法时通过', () => {
   const root = kb({
     A: note('_（暂无）_', '- [[kb/knowledge/B.md|B]]\n- [[kb/knowledge/C.md|C]]'),

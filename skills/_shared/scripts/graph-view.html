@@ -80,14 +80,14 @@ footer{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 8px;pa
 <div class="row"><button id="all" class="textButton">全选</button><button id="none" class="textButton">清空</button></div>
 <div id="checks"></div><label class="field">含标签<select id="tagFilter"><option value="">全部标签</option></select></label></details>
 <details><summary>关系与布局</summary><label class="field">追踪<select id="direction"><option value="both">前置和后置</option><option value="up">只看前置</option><option value="down">只看后置</option></select></label>
-<label class="field">跳数<input id="hops" type="number" min="1" step="1" value="1"></label><button id="resetLayout" class="textButton">还原拖动过的节点</button></details>
+<label class="field">跳数<input id="hops" type="number" min="1" step="1" value="1"></label><p class="muted">可以左右拖动知识点，纵向位置由先修关系决定。</p><button id="resetLayout" class="textButton">还原拖动过的节点</button></details>
 </aside><div id="content"><div id="plot"><svg id="stage" aria-label="先修关系图"><g id="scene"></g></svg>
 <div class="plotbar"><span id="scope"></span><div class="zoom"><button id="zoomOut" aria-label="缩小">−</button><output id="zoomLevel" aria-label="缩放比例"></output><button id="zoomIn" aria-label="放大">+</button><button id="fit">全览</button></div></div>
 <svg id="mini" aria-label="全图导航"></svg><div id="empty" hidden></div></div>
 <article id="detail" hidden><div class="noteHead"><strong>知识点笔记</strong><button id="closeDetail" aria-label="关闭节点详情">×</button></div>
 <p id="nodeClass" class="muted"></p><h2 id="nodeName"></h2><p id="nodeSummary"></p><p id="nodeStats"></p><a id="openNote">在 Obsidian 中打开 ↗</a><div id="related"></div></article>
 </div></main>
-<footer><label for="timeline">讲次回放</label><button id="play">播放</button><input id="timeline" type="range" min="0" value="0"><output id="timelineLabel" for="timeline"></output><span id="meta" class="muted"></span></footer>
+<footer><label for="timeline">拓扑播放</label><button id="play">播放</button><input id="timeline" type="range" min="0" step="1" value="0"><output id="timelineLabel" for="timeline"></output><span id="meta" class="muted"></span></footer>
 <div id="status" role="status" aria-live="polite"></div>
 <script>window.__GRAPH_DATA__ = <!-- GRAPH_DATA -->;</script>
 <script>

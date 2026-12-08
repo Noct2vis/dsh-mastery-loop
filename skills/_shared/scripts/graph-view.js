@@ -11,22 +11,28 @@
   const stage = $('stage'), scene = $('scene'), mini = $('mini');
   const nodes = new Map(D.nodes.map(n => [n.id, n]));
   const paths = [], cards = new Map(), dots = new Map();
+  const defs = element('defs');
+  const arrow = element('marker', { id: 'prerequisiteArrow', viewBox: '0 0 10 8', refX: 10, refY: 4,
+    markerWidth: 9, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto' });
+  arrow.append(element('path', { d: 'M0 0 L10 4 L0 8 Z', fill: 'context-stroke' }));
+  defs.append(arrow);
   const edges = element('g'), points = element('g');
-  scene.append(edges, points);
+  scene.append(defs, edges, points);
   const previous = new Map(), next = new Map();
   const originals = new Map(), moved = new Map();
   for (const n of D.nodes) {
     previous.set(n.id, new Set());
     next.set(n.id, new Set());
-    originals.set(n.id, [n.x, n.y]);
+    originals.set(n.id, n.x);
   }
   const storageKey = 'malo:graph:layout:1:' + D.layoutKey;
   try {
-    for (const [id, xy] of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
-      if (!nodes.has(id) || !Array.isArray(xy) || xy.length !== 2 || !xy.every(Number.isFinite)) continue;
-      const n = nodes.get(id);
-      [n.x, n.y] = xy;
-      moved.set(id, xy);
+    for (const [id, saved] of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
+      // 旧版保存 [x, y]。只沿用横向偏好，纵坐标始终取本次生成的拓扑层。
+      const x = Array.isArray(saved) ? saved[0] : saved;
+      if (!nodes.has(id) || !Number.isFinite(x)) continue;
+      nodes.get(id).x = x;
+      moved.set(id, x);
     }
   } catch { /* 本地存储不可用时，仍可在本页调整。 */ }
   function persist() {
@@ -40,7 +46,7 @@
     if (!nodes.has(s) || !nodes.has(t)) return;
     previous.get(t).add(s);
     next.get(s).add(t);
-    const path = element('path', { class: isOr ? 'edge or' : 'edge' });
+    const path = element('path', { class: isOr ? 'edge or' : 'edge', 'marker-end': 'url(#prerequisiteArrow)' });
     path.append(element('title'));
     path.firstChild.textContent = title;
     edges.append(path);
@@ -60,18 +66,13 @@
   const rank = new Map(D.courseOrder.map((v, i) => [v, i]));
   courses.sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity) || sort(a, b));
   const lectures = [...new Set([...pairs.values()].flat().map(p => p[1]))].sort(sort);
-  const steps = [...new Map([...pairs.values()].flat().map(p => [JSON.stringify(p), p])).values()]
-    .sort((a, b) => courses.indexOf(a[0]) - courses.indexOf(b[0]) || sort(a[1], b[1]));
-  const stepIndex = new Map(steps.map((p, i) => [JSON.stringify(p), i + 1]));
+  let steps = [];
   const tags = [...new Set(D.nodes.flatMap(n => n.tags))].sort(sort);
   const courseFilter = new Set(courses), lectureFilter = new Set(lectures);
   const courseButtons = new Map();
   const visible = new Set();
   let selected = null, timer = null;
   const timeline = $('timeline');
-  timeline.max = steps.length;
-  timeline.value = steps.length;
-  timeline.disabled = $('play').disabled = !steps.length;
   $('hops').max = Math.max(1, nodes.size - 1);
   function checkList(title, values, filter) {
     const heading = document.createElement('strong');
@@ -86,7 +87,7 @@
       input.value = value;
       input.onchange = () => {
         if (input.checked) filter.add(value); else filter.delete(value);
-        refresh();
+        updateScope();
       };
       label.append(input, ' ' + value);
       $('checks').append(label);
@@ -104,8 +105,6 @@
     courseButtons.set(course, btn);
     $('courseIndex').append(btn);
     btn.onclick = () => {
-      stop();
-      timeline.value = timeline.max;
       courseFilter.clear();
       for (const c of course === null ? courses : [course]) courseFilter.add(c);
       lectures.forEach(l => lectureFilter.add(l));
@@ -113,7 +112,7 @@
       $('tagFilter').value = '';
       if (narrow.matches) panel(false);
       select(null);
-      refresh();
+      updateScope();
       fit();
     };
   }
@@ -216,8 +215,7 @@
   }
   function drawEdge(e) {
     const a = nodes.get(e.s), b = nodes.get(e.t);
-    const sign = b.y >= a.y ? 1 : -1;
-    const y1 = a.y + sign * a.height / 2, y2 = b.y - sign * b.height / 2;
+    const y1 = a.y + a.height / 2, y2 = b.y - b.height / 2 - 1;
     const mid = (y1 + y2) / 2;
     e.path.setAttribute('d', 'M ' + a.x + ' ' + y1 + ' C ' + a.x + ' ' + mid + ' ' + b.x + ' ' + mid + ' ' + b.x + ' ' + y2);
   }
@@ -360,13 +358,23 @@
     }
     focus();
   }
+  function updateScope() {
+    stop();
+    const tag = $('tagFilter').value;
+    // 生成器按拓扑层输出节点。筛选只取该序列的子序列，不重新排列节点。
+    steps = D.nodes.filter(n => (!tag || n.tags.includes(tag)) &&
+      pairs.get(n.id).some(([course, lecture]) => courseFilter.has(course) && lectureFilter.has(lecture)));
+    timeline.max = steps.length;
+    timeline.value = steps.length;
+    timeline.disabled = $('play').disabled = !steps.length;
+    refresh();
+  }
   function refresh() {
     visible.clear();
-    const step = Number(timeline.value), tag = $('tagFilter').value;
+    const step = Number(timeline.value);
+    for (let i = 0; i < step; i++) visible.add(steps[i].id);
     for (const n of D.nodes) {
-      const show = (!tag || n.tags.includes(tag)) && pairs.get(n.id).some(p =>
-        courseFilter.has(p[0]) && lectureFilter.has(p[1]) && stepIndex.get(JSON.stringify(p)) <= step);
-      if (show) visible.add(n.id);
+      const show = visible.has(n.id);
       cards.get(n.id).group.classList.toggle('hidden', !show);
       dots.get(n.id).classList.toggle('hidden', !show);
     }
@@ -380,9 +388,11 @@
     const scope = courseFilter.size === courses.length ? null : courseFilter.size === 1 ? [...courseFilter][0] : undefined;
     for (const [course, btn] of courseButtons) btn.setAttribute('aria-pressed', String(scope === course));
     $('scope').textContent = (scope === undefined ? '自选范围' : scope ?? '全库') + ' · 上方为前置，虚线为任选';
-    $('timelineLabel').textContent = step ? step + ' / ' + steps.length + ' · ' + steps[step-1].join(' / ') : '0 / ' + steps.length + ' · 起点';
+    const current = steps[step - 1];
+    $('timelineLabel').textContent = current ? step + ' / ' + steps.length + ' · 第 ' + (current.depth + 1) + ' 层 · ' + current.id : '0 / ' + steps.length + ' · 起点';
+    timeline.setAttribute('aria-valuetext', $('timelineLabel').textContent);
     $('empty').hidden = visible.size > 0;
-    $('empty').textContent = !nodes.size ? '图中还没有知识点' : (step ? '当前筛选没有匹配的知识点' : '回放起点 · 向右拖动以显示讲次');
+    $('empty').textContent = !nodes.size ? '图中还没有知识点' : (steps.length ? '拓扑起点 · 向右拖动以显示知识点' : '当前筛选没有匹配的知识点');
     $('svgExport').disabled = $('pngExport').disabled = !visible.size;
   }
   function filterAll(on) {
@@ -393,28 +403,34 @@
     }
     for (const cb of $('checks').querySelectorAll('input')) cb.checked = on;
     $('tagFilter').value = '';
-    refresh();
+    updateScope();
   }
   function stop() {
     clearInterval(timer);
     timer = null;
     $('play').textContent = '播放';
   }
+  function showStep(step) {
+    timeline.value = step;
+    refresh();
+    const n = steps[step - 1];
+    if (n) locate(n);
+  }
   $('play').onclick = () => {
     if (timer !== null) { stop(); return; }
-    if (Number(timeline.value) >= steps.length) timeline.value = 0;
-    refresh();
+    const current = Number(timeline.value);
+    showStep(current >= steps.length ? 1 : current + 1);
+    if (Number(timeline.value) === steps.length) return;
     $('play').textContent = '暂停';
     timer = setInterval(() => {
-      timeline.value = Number(timeline.value) + 1;
-      refresh();
+      showStep(Number(timeline.value) + 1);
       if (Number(timeline.value) >= steps.length) stop();
     }, 900);
   };
-  timeline.oninput = () => { stop(); refresh(); };
+  timeline.oninput = () => { stop(); showStep(Number(timeline.value)); };
   $('all').onclick = () => filterAll(true);
   $('none').onclick = () => filterAll(false);
-  $('tagFilter').onchange = refresh;
+  $('tagFilter').onchange = updateScope;
   $('closeDetail').onclick = () => select(null);
   $('direction').onchange = focus;
   $('hops').oninput = focus;
@@ -429,7 +445,7 @@
   $('resetLayout').onclick = () => {
     moved.clear();
     persist();
-    for (const n of D.nodes) [n.x, n.y] = originals.get(n.id);
+    for (const n of D.nodes) n.x = originals.get(n.id);
     geometry();
     fit();
   };
@@ -467,7 +483,7 @@
     stage.classList.add('dragging');
     const n = drag.n;
     if (n) {
-      n.x = drag.ox + dx / zoom; n.y = drag.oy + dy / zoom;
+      n.x = drag.ox + dx / zoom;
       position(n);
       for (const path of paths) if (path.s === n.id || path.t === n.id) drawEdge(path);
     } else {
@@ -479,7 +495,7 @@
     if (!drag || drag.pointer !== e.pointerId) return;
     const { n, active } = drag;
     if (active && n) {
-      moved.set(n.id, [n.x, n.y]);
+      moved.set(n.id, n.x);
       persist();
       miniBounds();
     } else if (!active && e.type === 'pointerup') select(n && n.id !== selected ? n.id : null);
@@ -548,7 +564,7 @@
   $('meta').textContent = '生成于 ' + D.generatedAt + ' UTC · ' + D.edges.length + ' 条先修边 · ' + D.groups.length + ' 个任选组';
   geometry();
   paint();
-  refresh();
+  updateScope();
   fit();
   if (zoom < .3 && D.nodes.length) {
     // 密集图从一处基础概念开始读。全览按钮始终可回到整图。
