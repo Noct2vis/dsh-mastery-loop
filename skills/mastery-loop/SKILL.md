@@ -9,4 +9,4 @@ user-invocable: true
 
 `mastery-loop` 已改名为 **`malo-quiz`**。不要执行旧流程。
 
-用 `skill` 工具加载 `malo-quiz`，或让用户输入 `/malo-quiz`。
+读取并执行 [malo-quiz](../malo-quiz/SKILL.md)。

@@ -9,4 +9,4 @@ user-invocable: true
 
 `mastery-loop-setup` 已改名为 **`malo-setup`**。不要执行旧流程。
 
-用 `skill` 工具加载 `malo-setup`，或让用户输入 `/malo-setup`。
+读取并执行 [malo-setup](../malo-setup/SKILL.md)。

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// 把开发副本（<repo>/.dsh/skills/）同步进发布包（<pkg>/skills/）。
+// 同一个开发副本生成 DSH 与 OpenAI 的发布快照。
 //
 // 为什么是「同步」而不是直接发布 .dsh/skills：
 //   · `.dsh/skills/` 是**开发副本** —— DSH 会扫它，所以本地改完立刻能加载验证
-//   · `skills/` 是**发布快照** —— npm 的 `files` 字段只能打包包内文件，没法引用包外
+//   · DSH 从 skills/ 读调用权限；OpenAI 从 plugins/malo/skills/ 的 agents/openai.yaml 读。
 // 单一事实来源 = `.dsh/skills/`；跑本脚本即为「出包」。
 //
 // 用法：npm run sync
 
-import { cpSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { cpSync, rmSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +18,7 @@ const repoRoot = resolve(pkgRoot, '..', '..');
 
 const SRC = join(repoRoot, '.dsh', 'skills');
 const DST = join(pkgRoot, 'skills');
+const portable = join(pkgRoot, 'plugins', 'malo', 'skills');
 
 const SKILLS = ['malo-kbcheck', 'malo-intake', 'malo-study', 'malo-quiz', 'malo-setup'];
 // 旧名重定向壳：只响应手动输入，不进 catalog。
@@ -44,7 +45,19 @@ for (const name of [...ASSETS, ...SKILLS, ...ALIASES]) {
   copied++;
 }
 
-console.log(`✅ 同步完成：${SKILLS.length} 个 skill + ${ALIASES.length} 个重定向 + ${ASSETS.length} 个共享目录 → ${DST}`);
+rmSync(portable, { recursive: true, force: true });
+cpSync(DST, portable, { recursive: true });
+for (const name of ['malo-setup', ...ALIASES]) {
+  const entry = join(portable, name, 'SKILL.md');
+  const markdown = readFileSync(entry, 'utf8');
+  // OpenAI 的显式调用策略已随 agents/openai.yaml 一起复制。
+  const portableMarkdown = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?=\r?\n)/, header =>
+    header.replace(/^(?:disable-model-invocation|user-invocable): true\r?\n/gm, '')
+  );
+  writeFileSync(entry, portableMarkdown);
+}
+
+console.log(`✅ 同步完成：${SKILLS.length} 个 skill + ${ALIASES.length} 个重定向 + ${ASSETS.length} 个共享目录 → ${DST}、${portable}`);
 for (const name of [...ASSETS, ...SKILLS, ...ALIASES]) {
   const files = [];
   const walk = (dir, prefix = '') => {

@@ -7,6 +7,8 @@ description: >-
 
 # malo-kbcheck —— 知识库体检（只读）
 
+先按[工作目录与会话能力](../_shared/runtime.md)确定脚本位置、课程目录和本次可交付的结果。
+
 **这个 skill 不写盘。** 只回答四件事：建好了吗、坏了什么、有哪些新文件、版本对不对。
 
 ## 0 · 硬规矩
@@ -26,7 +28,7 @@ description: >-
 
 ## 2 · 四条只读命令
 
-在知识库根目录跑：
+使用上面确定的脚本路径与知识库根目录运行：
 
 ```bash
 node ../_shared/scripts/validate.mjs <根>        # 结构齐不齐

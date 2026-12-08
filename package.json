@@ -1,7 +1,7 @@
 {
   "name": "dsh-mastery-loop",
-  "version": "0.3.0",
-  "description": "Opt-in DeepSeek Harness skill bundle: malo — study the graph, then drill until every knowledge point reaches your target accuracy. / 通用应试复习：先学后考，按关系图过材料，再出题批改到逐点达标。",
+  "version": "0.4.0",
+  "description": "malo for DeepSeek Harness, Codex and ChatGPT. 按知识图学习课程材料，再逐点练习、批改和复习。",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
@@ -13,6 +13,7 @@
     "lib",
     "cordis.patch.yml",
     "skills",
+    "plugins/malo",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -21,6 +22,8 @@
     "dsh-plugin",
     "deepseek-harness",
     "agent-skill",
+    "codex-plugin",
+    "chatgpt-plugin",
     "study",
     "revision",
     "exam",

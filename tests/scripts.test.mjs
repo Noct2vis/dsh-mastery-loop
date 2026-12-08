@@ -85,6 +85,18 @@ test('ledger next: 按层序跳过已学', () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+test('独立知识点进入第零层并可以开始学习', (t) => {
+  const root = kb({ 导数: note('_（暂无）_') });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'sys', 'graph.json'), graph([]));
+  writeFileSync(join(root, 'sys', 'ledger.jsonl'), '{"kind":"header"}\n{"知识点":"导数","是否学习过":false}\n');
+  const checked = capture(() => check(root, { writeLayers: true }));
+  assert.equal(checked.code, 0, checked.text);
+  const result = capture(() => cmdNext(root, null, 1));
+  assert.equal(result.code, 0, result.text);
+  assert.match(result.text, /层 0 · 导数/);
+});
+
 test('review: mark 后同一批边不再进候选', () => {
   const root = kb({
     A: note('_（暂无）_', '- [[kb/knowledge/B.md|B]]'),

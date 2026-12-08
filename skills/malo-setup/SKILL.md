@@ -9,6 +9,8 @@ user-invocable: true
 
 # malo 初始化（/malo-setup）
 
+先按[工作目录与会话能力](../_shared/runtime.md)确定脚本位置、课程目录和本次可交付的结果。
+
 > **本文件是初始化 / 迁移流程。** 契约正文（*库长什么样、每个文件干什么*）在
 > [`../_shared/templates.md`](../_shared/templates.md) —— **它是权威，改契约只改那里**，本文件只讲「怎么建」。
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>malo</title>
+  <rect width="128" height="128" rx="28" fill="#153C3E"/>
+  <path d="M23 86V46c16-5 29-1 41 9 12-10 25-14 41-9v40c-16-4-30 0-41 10-11-10-25-14-41-10Z" fill="#FFF2CF"/>
+  <path d="M64 55v37" stroke="#153C3E" stroke-width="5"/>
+  <path d="m35 72 13-12 7 4m19 6 12-14 8 2" fill="none" stroke="#26766F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#26766F"><circle cx="35" cy="72" r="4"/><circle cx="48" cy="60" r="4"/><circle cx="86" cy="56" r="4"/></g>
+</svg>

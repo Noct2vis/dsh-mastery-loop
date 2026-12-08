@@ -1,14 +1,33 @@
 # malo
 
-**先学，后考。** A study-then-drill bundle for DeepSeek Harness: walk your course materials **in graph order**, seed each knowledge point with a question, then drill until every point reaches your target accuracy — and end with a pre-exam list.
+**先学，后考。** malo 把你的讲义、知识点笔记和练习记录串起来，适用于 DeepSeek Harness、Codex 和 ChatGPT。
 
 通用应试复习：**先按关系图把材料学一遍，再进入考试循环**。它解决的是「还没学完就做题，错因全变成『我不会』」。
 
 ## 安装
 
+### DeepSeek Harness
+
 ```bash
 dsh plugin --profile web add dsh-mastery-loop
 ```
+
+### Codex 与 ChatGPT 桌面版
+
+在装有 Codex CLI 的电脑上运行：
+
+```bash
+codex plugin marketplace add Noct2vis/dsh-mastery-loop --ref v0.4.0
+codex plugin add malo@noct2vis-study
+```
+
+在新对话中选择 malo。第一次用可以说「用 malo-setup 为这个课程目录建库」，已有库可以说「用 malo-kbcheck 给这个课程库做只读体检」。需要显式选择时，在 Codex 的技能菜单选对应技能，在 ChatGPT 桌面版的插件菜单选 `@malo`。
+
+### ChatGPT 网页版与团队工作区
+
+工作区管理员可按[从 GitHub 导入插件](https://learn.chatgpt.com/docs/enterprise/plugin-management)的流程导入本仓库并启用 malo。获得访问权限后，在新对话中选 `@malo` 并上传课程材料或包含 `kb/` 与 `sys/` 的工作区压缩包。有 Node 和可写文件时，插件可以处理并交回更新的副本。只有对话和讲义时，可直接讲解、出题和批改，在聊天里交付本轮记录。
+
+插件包可从 [GitHub Releases](https://github.com/Noct2vis/dsh-mastery-loop/releases) 下载。运行本地文件工具所需的 Node 版本见 `package.json`。
 
 ## 五个命令
 

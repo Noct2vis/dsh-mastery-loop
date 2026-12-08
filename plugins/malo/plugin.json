@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "malo",
+  "version": "0.4.0",
+  "description": "Study course materials in prerequisite order, practise each topic and track mastery in a file-based knowledge base.",
+  "author": { "name": "Noct2vis" },
+  "license": "MIT",
+  "homepage": "https://github.com/Noct2vis/dsh-mastery-loop",
+  "repository": "https://github.com/Noct2vis/dsh-mastery-loop",
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/malo-setup/SKILL.md",
+      "publication": {
+        "release_notes": "Adds Codex and ChatGPT support for the five study workflows. Existing version 0.3.0 knowledge bases are supported.",
+        "translations": {
+          "zh-CN": {
+            "subtitle": "按知识图学习讲义，逐点练习并记录掌握度",
+            "description": "用自己的课程材料建立知识库，按先修关系安排学习顺序。通过练习、批改和错因记录，找出考前还需要复习的知识点。在聊天中也可以直接上传讲义开始练习。"
+          }
+        }
+      },
+      "interface": {
+        "displayName": "malo",
+        "shortDescription": "Study your course, then quiz",
+        "longDescription": "Turn course materials into a knowledge base, study in prerequisite order, and practise the topics you still need for your exam. Work with a course folder in Codex or upload lecture notes in ChatGPT. Saving progress requires a writable course folder or an exported workspace copy.",
+        "developerName": "Noct2vis",
+        "category": "Education",
+        "websiteURL": "https://github.com/Noct2vis/dsh-mastery-loop",
+        "supportURL": "https://github.com/Noct2vis/dsh-mastery-loop/issues",
+        "composerIcon": "./assets/malo.svg",
+        "logo": "./assets/malo.svg",
+        "defaultPrompt": ["Check my course folder for new lecture notes.", "Teach me this lecture in prerequisite order.", "Quiz me on the topics I still need to practise."]
+      }
+    }
+  }
+}

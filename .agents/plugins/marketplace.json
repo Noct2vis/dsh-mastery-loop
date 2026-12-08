@@ -1,0 +1,12 @@
+{
+  "name": "noct2vis-study",
+  "interface": { "displayName": "Noct2vis Study" },
+  "plugins": [
+    {
+      "name": "malo",
+      "source": { "source": "local", "path": "./plugins/malo" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Education"
+    }
+  ]
+}

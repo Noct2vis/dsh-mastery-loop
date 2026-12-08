@@ -8,6 +8,8 @@ description: >-
 
 # malo-intake —— 新文件入库
 
+先按[工作目录与会话能力](../_shared/runtime.md)确定脚本位置、课程目录和本次可交付的结果。
+
 ## 0 · 入口
 
 1. 读 `sys/config.json`；**版本闸**同 `malo-kbcheck`：库版本 < 技能版本就停，指回 CHANGELOG 迁移。

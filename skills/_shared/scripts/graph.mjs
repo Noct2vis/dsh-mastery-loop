@@ -438,8 +438,7 @@ export function check(root, opts = {}) {
     if (!done.length) warnings.push('coverage 里还没有任何 done —— 图可能还没开始建');
   }
 
-  const names = [...involved];
-  const deck = computeDepth(names, reqOf, altOf);
+  const deck = computeDepth([...notes.keys()], reqOf, altOf);
   if (opts.writeLayers && problems.length) {
     warnings.push('校验未过，未写 sys/layers.json（先修问题再生成分层）');
   }
