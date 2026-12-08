@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = join(HERE, '..', 'skills', '_shared', 'scripts');
@@ -33,6 +34,38 @@ const capture = (fn) => {
     console.log = orig;
   }
 };
+
+test('离线先修图对齐笔记路径、账本和任选边，两个插件快照均可独立生成', (t) => {
+  const root = kb({ '笔记 & A': note(''), B: note(''), C: note('') });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'sys', 'layers.json'), JSON.stringify({ depth: { '笔记 & A': 0, B: 0, C: 1 }, layers: [['笔记 & A', 'B'], ['C']] }));
+  writeFileSync(join(root, 'sys', 'graph.json'), graph([], [{ to: 'C', of: ['笔记 & A', 'B'], reason: '</script> & 原因' }]));
+  const snapshots = [SCRIPTS, join(HERE, '../plugins/malo/skills/_shared/scripts')];
+  const render = (dir) => {
+    const out = join(root, 'graph.html');
+    execFileSync(process.execPath, [join(dir, 'render-graph.mjs'), '--vault', '复习 & 笔记', root, '--out', out]);
+    const html = readFileSync(out, 'utf8');
+    const json = html.match(/window\.__GRAPH_DATA__ = (.*);<\/script>/)[1];
+    assert.ok(!json.includes('<'));
+    assert.ok(!html.includes('<!-- GRAPH_'));
+    return JSON.parse(json);
+  };
+  assert.ok(render(SCRIPTS).nodes.every(n => n.mastery === null));
+  writeFileSync(join(root, 'sys', 'ledger.jsonl'), [
+    { kind: 'header' }, { 知识点: '[[kb/knowledge/笔记 & A.md|A]]', 做对: 1, 总共出过: 1 },
+    { 知识点: 'B', 做对: 0, 总共出过: 0 },
+  ].map(r => JSON.stringify(r)).join('\n'));
+  for (const dir of snapshots) {
+    const data = render(dir);
+    const byId = new Map(data.nodes.map(n => [n.id, n]));
+    assert.equal(data.vault, '复习 & 笔记');
+    assert.equal(byId.get('笔记 & A').file, 'kb/knowledge/笔记 & A.md');
+    assert.deepEqual(byId.get('笔记 & A').mastery, { right: 1, total: 1, score: .75 });
+    assert.deepEqual(byId.get('B').mastery, { right: 0, total: 0, score: null });
+    assert.equal(byId.get('C').mastery, null);
+    assert.equal(data.groups[0].reason, '</script> & 原因');
+  }
+});
 
 test('graph: OR 组合法时通过', () => {
   const root = kb({

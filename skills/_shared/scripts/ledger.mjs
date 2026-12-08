@@ -319,4 +319,4 @@ if (invokedDirectly) {
   }
 }
 
-export { cmdNext };
+export { cmdNext, proficiency };

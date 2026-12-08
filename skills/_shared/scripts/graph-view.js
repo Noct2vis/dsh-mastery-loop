@@ -1,347 +1,467 @@
-// graph-view.js —— 由 render-graph.mjs 内联进 sys/graph.html。零依赖、浏览器直接跑。
+// 由 render-graph.mjs 内联。所有状态只属于本页或当前浏览器。
 (() => {
   const D = window.__GRAPH_DATA__;
+  const $ = id => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.getElementById('stage');
-  const scene = document.getElementById('scene');
-  const mini = document.getElementById('mini');
-  const W = 168, H = 40;
-  const box = D.box;
-
-  const byId = new Map(D.nodes.map((n) => [n.id, n]));
-  const el = (tag, attrs) => {
-    const e = document.createElementNS(NS, tag);
-    for (const k in attrs) e.setAttribute(k, attrs[k]);
-    return e;
-  };
-  const trunc = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');
-
-  const palette = D.palette;
-  const colorMap = new Map();
-  const assignColor = (key) => {
-    if (!colorMap.has(key)) colorMap.set(key, palette[colorMap.size % palette.length]);
-    return colorMap.get(key);
-  };
-  const catOf = (n, level) => (n.cls && n.cls[0] && n.cls[0][level]) || '未分类';
-
-  const courses = [...new Set(D.nodes.map((n) => catOf(n, 0)))];
-  const lectures = [...new Set(D.nodes.map((n) => catOf(n, 1)))];
-  for (const c of courses) assignColor('c:' + c);
-  for (const l of lectures) assignColor('l:' + l);
-  const tagAxisOptions = (() => {
-    const count = new Map();
-    for (const n of D.nodes) for (const t of n.tags || []) count.set(t, (count.get(t) || 0) + 1);
-    return [...count.entries()].filter(([, c]) => c >= 5).sort((a, b) => b[1] - a[1]).map(([t]) => t);
-  })();
-  for (const t of tagAxisOptions) assignColor('t:' + t);
-
-  // ---------- 建图 ----------
-  const edgeEls = [];
-  const groupEls = [];
-  const nodeEls = new Map();
-  const gEdges = el('g', {});
-  const gGroups = el('g', {});
-  const gNodes = el('g', {});
-  scene.append(gEdges, gGroups, gNodes);
-
-  const edgePath = (a, b) => {
-    const x1 = a.x, y1 = a.y + H / 2, x2 = b.x, y2 = b.y - H / 2;
-    const dy = Math.max(30, Math.abs(y2 - y1) * 0.5);
-    return `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
-  };
-
-  for (const e of D.edges) {
-    const a = byId.get(e.s), b = byId.get(e.t);
-    if (!a || !b) continue;
-    const p = el('path', { d: edgePath(a, b), class: 'edge' });
-    const t = el('title', {});
-    t.textContent = `${e.s} → ${e.t}\n${e.reason || ''}`;
-    p.appendChild(t);
-    gEdges.appendChild(p);
-    edgeEls.push({ p, s: e.s, t: e.t });
+  function element(tag, attrs = {}) {
+    const node = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
   }
-  for (const g of D.groups) {
-    const b = byId.get(g.t);
-    if (!b) continue;
-    for (const o of g.of) {
-      const a = byId.get(o);
-      if (!a) continue;
-      const p = el('path', { d: edgePath(a, b), class: 'edge or' });
-      const t = el('title', {});
-      t.textContent = `任一前置：${g.of.join(' 或 ')} → ${g.t}\n${g.reason || ''}`;
-      p.appendChild(t);
-      gGroups.appendChild(p);
-      groupEls.push({ p, s: o, t: g.t });
-    }
-  }
-
+  const stage = $('stage'), scene = $('scene'), mini = $('mini');
+  const nodes = new Map(D.nodes.map(n => [n.id, n]));
+  const paths = [], cards = new Map(), dots = new Map();
+  const edges = element('g'), points = element('g');
+  scene.append(edges, points);
+  const previous = new Map(), next = new Map();
+  const originals = new Map(), moved = new Map();
   for (const n of D.nodes) {
-    const g = el('g', { class: 'node', transform: `translate(${n.x - W / 2} ${n.y - H / 2})` });
-    const r = el('rect', { width: W, height: H, rx: 6 });
-    const t = el('text', { x: 10, y: 24 });
-    t.textContent = trunc(n.id, 13);
-    const ti = el('title', {});
-    ti.textContent = [n.id, n.alias, ...(n.cls || []).map((p) => p.join(' / ')), n.one].filter(Boolean).join('\n');
-    g.append(r, t, ti);
-    g.addEventListener('click', (ev) => { ev.stopPropagation(); selectNode(n.id); });
-    gNodes.appendChild(g);
-    nodeEls.set(n.id, { g, r, t });
+    previous.set(n.id, new Set());
+    next.set(n.id, new Set());
+    originals.set(n.id, [n.x, n.y]);
   }
-
-  const neigh = new Map();
-  const touch = (a, b) => {
-    if (!neigh.has(a)) neigh.set(a, new Set());
-    neigh.get(a).add(b);
-  };
-  for (const e of D.edges) { touch(e.s, e.t); touch(e.t, e.s); }
-  for (const g of D.groups) for (const o of g.of) { touch(o, g.t); touch(g.t, o); }
-
-  // ---------- 视口 ----------
-  let tx = 0, ty = 0, k = 1;
-  const apply = () => {
-    scene.setAttribute('transform', `translate(${tx} ${ty}) scale(${k})`);
-    updateMini();
-  };
-  const size = () => ({ w: svg.clientWidth || window.innerWidth, h: svg.clientHeight || window.innerHeight });
-  const fit = () => {
-    const { w, h } = size();
-    const bw = box.x1 - box.x0, bh = box.y1 - box.y0;
-    k = Math.min(w / bw, h / bh) * 0.92;
-    k = Math.max(0.03, Math.min(k, 1.4));
-    tx = w / 2 - ((box.x0 + box.x1) / 2) * k;
-    ty = h / 2 - ((box.y0 + box.y1) / 2) * k;
-    apply();
-  };
-  const centerOn = (x, y) => {
-    const { w, h } = size();
-    tx = w / 2 - x * k;
-    ty = h / 2 - y * k;
-    apply();
-  };
-
-  let panning = false, px = 0, py = 0;
-  svg.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.node')) return;
-    panning = true;
-    px = e.clientX; py = e.clientY;
-    svg.classList.add('panning');
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (!panning) return;
-    tx += e.clientX - px; ty += e.clientY - py;
-    px = e.clientX; py = e.clientY;
-    apply();
-  });
-  window.addEventListener('pointerup', () => { panning = false; svg.classList.remove('panning'); });
-  svg.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const r = svg.getBoundingClientRect();
-    const cx = e.clientX - r.left, cy = e.clientY - r.top;
-    const f = Math.exp(-e.deltaY * 0.0015);
-    const nk = Math.max(0.03, Math.min(3, k * f));
-    tx = cx - (cx - tx) * (nk / k);
-    ty = cy - (cy - ty) * (nk / k);
-    k = nk;
-    apply();
-  }, { passive: false });
-
-  // ---------- 小地图 ----------
-  mini.setAttribute('viewBox', `${box.x0} ${box.y0} ${box.x1 - box.x0} ${box.y1 - box.y0}`);
-  const miniDots = el('g', {});
-  const dotR = Math.max(14, (box.x1 - box.x0) / 260);
-  for (const n of D.nodes) miniDots.appendChild(el('circle', { cx: n.x, cy: n.y, r: dotR, fill: '#3a4355' }));
-  const viewRect = el('rect', { fill: 'rgba(91,143,249,.12)', stroke: '#5B8FF9', 'stroke-width': 8 });
-  mini.append(miniDots, viewRect);
-  const updateMini = () => {
-    const { w, h } = size();
-    viewRect.setAttribute('x', -tx / k);
-    viewRect.setAttribute('y', -ty / k);
-    viewRect.setAttribute('width', w / k);
-    viewRect.setAttribute('height', h / k);
-  };
-  mini.addEventListener('click', (e) => {
-    const r = mini.getBoundingClientRect();
-    const x = box.x0 + ((e.clientX - r.left) / r.width) * (box.x1 - box.x0);
-    const y = box.y0 + ((e.clientY - r.top) / r.height) * (box.y1 - box.y0);
-    centerOn(x, y);
-  });
-
-  // ---------- 着色 ----------
-  const colorMode = document.getElementById('colorMode');
-  const tagAxis = document.getElementById('tagAxis');
-  for (const t of tagAxisOptions) {
-    const o = document.createElement('option');
-    o.value = t; o.textContent = t;
-    tagAxis.appendChild(o);
-  }
-  const legend = document.getElementById('legendBody');
-  const colorOf = (n) => {
-    const mode = colorMode.value;
-    if (mode === 'cat0') return assignColor('c:' + catOf(n, 0));
-    if (mode === 'cat1') return assignColor('l:' + catOf(n, 1));
-    const t = tagAxis.value;
-    return (n.tags || []).includes(t) ? '#F6BD16' : '#2b3342';
-  };
-  const paint = () => {
-    const mode = colorMode.value;
-    tagAxis.classList.toggle('hidden', mode !== 'tag');
-    const lum = (hex) => {
-      const c = hex.replace('#', '');
-      const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
-      return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    };
-    for (const n of D.nodes) {
-      const rec = nodeEls.get(n.id);
-      if (!rec) continue;
-      const color = colorOf(n);
-      rec.r.style.fill = color;
-      rec.t.style.fill = lum(color) > 0.62 ? '#10141b' : '#eef1f7';
+  const storageKey = 'malo:graph:layout:1:' + D.layoutKey;
+  try {
+    for (const [id, xy] of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
+      if (!nodes.has(id) || !Array.isArray(xy) || xy.length !== 2 || !xy.every(Number.isFinite)) continue;
+      const n = nodes.get(id);
+      [n.x, n.y] = xy;
+      moved.set(id, xy);
     }
-    legend.innerHTML = '';
-    const used = new Map();
-    if (mode === 'tag') {
-      used.set('含「' + (tagAxis.value || '…') + '」', '#F6BD16');
-      used.set('其它', '#2b3342');
-    } else {
-      for (const n of D.nodes) {
-        const key = mode === 'cat0' ? catOf(n, 0) : catOf(n, 1);
-        if (!used.has(key)) used.set(key, colorOf(n));
+  } catch { /* 本地存储不可用时，仍可在本页调整。 */ }
+  function persist() {
+    try {
+      if (moved.size) localStorage.setItem(storageKey, JSON.stringify([...moved]));
+      else localStorage.removeItem(storageKey);
+    } catch { $('status').textContent = '浏览器无法保存布局，本次调整在当前页有效。'; }
+  }
+
+  function link(s, t, title, isOr) {
+    if (!nodes.has(s) || !nodes.has(t)) return;
+    previous.get(t).add(s);
+    next.get(s).add(t);
+    const path = element('path', { class: isOr ? 'edge or' : 'edge' });
+    path.append(element('title'));
+    path.firstChild.textContent = title;
+    edges.append(path);
+    paths.push({ s, t, path });
+  }
+  for (const e of D.edges) link(e.s, e.t, e.s + ' → ' + e.t + '\n' + e.reason, false);
+  for (const g of D.groups) {
+    for (const s of g.of) link(s, g.t, '任一前置：' + g.of.join(' 或 ') + ' → ' + g.t + '\n' + g.reason, true);
+  }
+
+  const unclassified = '未分类';
+  const categories = n => n.cls.length ? n.cls.map(p => [p[0] || unclassified, p[1] || unclassified]) : [[unclassified, unclassified]];
+  const pairs = new Map(D.nodes.map(n => [n.id, categories(n)]));
+  const sort = new Intl.Collator('zh-CN', { numeric: true }).compare;
+  const levels = D.levels;
+  const courses = [...new Set([...pairs.values()].flat().map(p => p[0]))];
+  const rank = new Map(D.courseOrder.map((v, i) => [v, i]));
+  courses.sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity) || sort(a, b));
+  const lectures = [...new Set([...pairs.values()].flat().map(p => p[1]))].sort(sort);
+  const steps = [...new Map([...pairs.values()].flat().map(p => [JSON.stringify(p), p])).values()]
+    .sort((a, b) => courses.indexOf(a[0]) - courses.indexOf(b[0]) || sort(a[1], b[1]));
+  const stepIndex = new Map(steps.map((p, i) => [JSON.stringify(p), i + 1]));
+  const tags = [...new Set(D.nodes.flatMap(n => n.tags))].sort(sort);
+  const courseFilter = new Set(courses), lectureFilter = new Set(lectures);
+  const visible = new Set();
+  let selected = null, timer = null;
+  const timeline = $('timeline');
+  timeline.max = steps.length;
+  timeline.value = steps.length;
+  timeline.disabled = $('play').disabled = !steps.length;
+  $('hops').max = Math.max(1, nodes.size - 1);
+  function checkList(title, values, filter) {
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+    $('checks').append(heading);
+    for (const value of values) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = true;
+      input.onchange = () => {
+        if (input.checked) filter.add(value); else filter.delete(value);
+        refresh();
+      };
+      label.append(input, ' ' + value);
+      $('checks').append(label);
+    }
+  }
+  checkList(levels[0] || '课程', courses, courseFilter);
+  checkList(levels[1] || '讲次', lectures, lectureFilter);
+  for (const tag of tags) {
+    $('tagFilter').add(new Option(tag, tag));
+    $('tagAxis').add(new Option(tag, tag));
+  }
+
+  const grades = new Map([['无账本记录', '#d0d5da'], ['尚未做题', '#d9e4ed'], ['低于 50%', '#e99d89'],
+    ['50% 至不足 90%', '#f1ca79'], ['90% 及以上', '#81c7ab']]);
+  function grade(n) {
+    if (!n.mastery) return '无账本记录';
+    const p = n.mastery.score;
+    if (p === null) return '尚未做题';
+    if (p < .5) return '低于 50%';
+    return p < .9 ? '50% 至不足 90%' : '90% 及以上';
+  }
+  function stats(n) {
+    const m = n.mastery;
+    if (!m) return '无账本记录';
+    return '做对 ' + m.right + ' / ' + m.total + (m.score === null ? ' · 尚未做题' : ' · 熟练程度 ' + +(100 * m.score).toFixed(1) + '%');
+  }
+  const colorSets = {
+    cat0: new Map(courses.map((v, i) => [v, D.palette[i % D.palette.length]])),
+    cat1: new Map(lectures.map((v, i) => [v, D.palette[i % D.palette.length]])),
+    mastery: grades,
+  };
+  function paint() {
+    const mode = $('colorMode').value, tag = $('tagAxis').value;
+    $('tagAxis').hidden = mode !== 'tag';
+    const colors = colorSets[mode] || new Map([['含所选标签', '#f1ca79'], ['其他', '#c8d2db']]);
+    for (const n of D.nodes) {
+      let key;
+      if (mode === 'mastery') key = grade(n);
+      else if (mode === 'tag') key = n.tags.includes(tag) ? '含所选标签' : '其他';
+      else key = pairs.get(n.id)[0][mode === 'cat0' ? 0 : 1];
+      const fill = colors.get(key), { rect, text } = cards.get(n.id);
+      rect.setAttribute('fill', fill);
+      const [r, g, b] = fill.match(/\w\w/g).map(v => parseInt(v, 16));
+      text.setAttribute('fill', .299*r + .587*g + .114*b > 140 ? '#10232c' : '#ffffff');
+      dots.get(n.id).setAttribute('fill', fill);
+    }
+    $('legendBody').replaceChildren();
+    for (const [label, color] of colors) {
+      const row = document.createElement('div'), dot = document.createElement('span');
+      row.className = 'item';
+      dot.className = 'dot';
+      dot.style.backgroundColor = color;
+      row.append(dot, label);
+      $('legendBody').append(row);
+    }
+  }
+  for (const n of D.nodes) {
+    const group = element('g', { class: 'node', tabindex: 0, role: 'button', 'aria-label': n.id });
+    const rect = element('rect', { rx: 7 }), text = element('text', { 'text-anchor': 'middle', dy: '.36em' });
+    text.textContent = n.id.length > 13 ? n.id.slice(0, 12) + '…' : n.id;
+    const title = element('title');
+    title.textContent = [n.id, n.alias, ...n.cls.map(p => p.join(' / ')), n.one, stats(n)].filter(Boolean).join('\n');
+    group.append(rect, text, title);
+    points.append(group);
+    cards.set(n.id, { group, rect, text });
+    group.onkeydown = event => {
+      if (!['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      select(selected === n.id ? null : n.id);
+    };
+    const dot = element('circle', { cx: n.x, cy: n.y });
+    mini.append(dot);
+    dots.set(n.id, dot);
+  }
+  const viewport = element('rect', { fill: '#377c6722', stroke: '#235d4e', 'stroke-width': 1.3, 'vector-effect': 'non-scaling-stroke' });
+  mini.append(viewport);
+  function position(n) {
+    const { group, rect } = cards.get(n.id);
+    const factor = $('weight').checked ? Math.min(1.65, 1 + Math.log2(1 + next.get(n.id).size) * .13) : 1;
+    group.setAttribute('transform', 'translate(' + n.x + ' ' + n.y + ')');
+    // 同层相邻节点仍留出间隔，权重主要通过高度区分。
+    n.height = D.h * factor;
+    n.width = Math.min(D.col - 12, D.w * factor);
+    rect.setAttribute('x', -n.width / 2); rect.setAttribute('y', -n.height / 2);
+    rect.setAttribute('width', n.width); rect.setAttribute('height', n.height);
+    dots.get(n.id).setAttribute('cx', n.x);
+    dots.get(n.id).setAttribute('cy', n.y);
+  }
+  function drawEdge(e) {
+    const a = nodes.get(e.s), b = nodes.get(e.t);
+    const sign = b.y >= a.y ? 1 : -1;
+    const y1 = a.y + sign * a.height / 2, y2 = b.y - sign * b.height / 2;
+    const mid = (y1 + y2) / 2;
+    e.path.setAttribute('d', 'M ' + a.x + ' ' + y1 + ' C ' + a.x + ' ' + mid + ' ' + b.x + ' ' + mid + ' ' + b.x + ' ' + y2);
+  }
+  function bounds(ids) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const id of ids) {
+      const n = nodes.get(id);
+      x0 = Math.min(x0, n.x - n.width/2); x1 = Math.max(x1, n.x + n.width/2);
+      y0 = Math.min(y0, n.y - n.height/2); y1 = Math.max(y1, n.y + n.height/2);
+    }
+    if (!Number.isFinite(x0)) return { x: -100, y: -50, w: 200, h: 100 };
+    return { x: x0 - 24, y: y0 - 24, w: x1 - x0 + 48, h: y1 - y0 + 48 };
+  }
+  function miniBounds() {
+    const b = bounds(nodes.keys());
+    mini.setAttribute('viewBox', [b.x,b.y,b.w,b.h].join(' '));
+    for (const dot of dots.values()) dot.setAttribute('r', Math.max(6, b.w / 250, b.h / 160));
+  }
+  function geometry() {
+    for (const n of D.nodes) position(n);
+    paths.forEach(drawEdge);
+    miniBounds();
+  }
+  let tx = 0, ty = 0, zoom = 1;
+  function camera() {
+    scene.setAttribute('transform', 'translate(' + tx + ' ' + ty + ') scale(' + zoom + ')');
+    viewport.setAttribute('x', -tx / zoom);
+    viewport.setAttribute('y', -ty / zoom);
+    viewport.setAttribute('width', stage.clientWidth / zoom);
+    viewport.setAttribute('height', stage.clientHeight / zoom);
+  }
+  function center(x, y) {
+    tx = stage.clientWidth / 2 - x * zoom;
+    ty = stage.clientHeight / 2 - y * zoom;
+    camera();
+  }
+  function fit() {
+    const b = bounds(visible);
+    zoom = Math.min(1.4, .94 * stage.clientWidth / b.w, .94 * stage.clientHeight / b.h) || 1;
+    center(b.x + b.w / 2, b.y + b.h / 2);
+  }
+  mini.onclick = e => {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(mini.getScreenCTM().inverse());
+    center(p.x, p.y);
+  };
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const k = Math.max(.002, Math.min(5, zoom * Math.exp(-e.deltaY * .0015)));
+    tx = x - (x-tx) * k / zoom; ty = y - (y-ty) * k / zoom;
+    zoom = k;
+    camera();
+  }, { passive: false });
+  function focus() {
+    const keep = new Set(selected ? [selected] : []), lit = new Set();
+    const hops = Math.min(nodes.size, Math.max(1, Math.floor(Number($('hops').value) || 1)));
+    function walk(adj, reverse) {
+      const seen = new Set([selected]);
+      let frontier = [selected];
+      for (let i = 0; i < hops && frontier.length; i++) {
+        const following = [];
+        for (const id of frontier) {
+          for (const other of adj.get(id)) {
+            if (!visible.has(other)) continue;
+            lit.add(JSON.stringify(reverse ? [other, id] : [id, other]));
+            keep.add(other);
+            if (!seen.has(other)) { seen.add(other); following.push(other); }
+          }
+        }
+        frontier = following;
       }
     }
-    for (const [label, color] of used) {
-      const row = document.createElement('div');
-      row.className = 'item';
-      const dot = document.createElement('span');
-      dot.className = 'dot';
-      dot.style.background = color;
-      const span = document.createElement('span');
-      span.textContent = trunc(label, 24);
-      row.append(dot, span);
-      legend.appendChild(row);
+    if (selected && $('direction').value !== 'down') walk(previous, true);
+    if (selected && $('direction').value !== 'up') walk(next, false);
+    for (const [id, card] of cards) {
+      card.group.classList.toggle('dim', !!selected && !keep.has(id));
+      card.group.classList.toggle('sel', id === selected);
+      card.group.setAttribute('aria-pressed', String(id === selected));
     }
-  };
-
-  // ---------- 筛选 ----------
-  const checks = document.getElementById('checks');
-  const lvl = D.levels || ['课程', '讲次'];
-  const state = { c: new Set(courses), l: new Set(lectures), tag: '' };
-
-  const section = (title, values, key) => {
-    const h = document.createElement('h2');
-    h.textContent = title;
-    checks.appendChild(h);
-    for (const v of values) {
-      const lab = document.createElement('label');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = true;
-      cb.dataset.key = key;
-      cb.dataset.value = v;
-      cb.addEventListener('change', () => {
-        if (cb.checked) state[key].add(v); else state[key].delete(v);
-        applyFilter();
-      });
-      const span = document.createElement('span');
-      span.textContent = ' ' + trunc(v, 26);
-      lab.append(cb, span);
-      checks.appendChild(lab);
+    for (const { s, t, path } of paths) {
+      const highlight = lit.has(JSON.stringify([s, t]));
+      path.classList.toggle('hl', highlight);
+      path.classList.toggle('dim', !!selected && !highlight);
     }
-  };
-  section(lvl[0] || '课程', courses, 'c');
-  section(lvl[1] || '讲次', lectures, 'l');
-
-  const tagFilter = document.getElementById('tagFilter');
-  for (const t of tagAxisOptions) {
-    const o = document.createElement('option');
-    o.value = t; o.textContent = t;
-    tagFilter.appendChild(o);
   }
-  tagFilter.addEventListener('change', () => { state.tag = tagFilter.value; applyFilter(); });
-
-  const visible = (n) => state.c.has(catOf(n, 0)) && state.l.has(catOf(n, 1)) && (!state.tag || (n.tags || []).includes(state.tag));
-
-  const applyFilter = () => {
-    let shown = 0;
-    for (const n of D.nodes) {
-      const ok = visible(n);
-      if (ok) shown++;
-      const rec = nodeEls.get(n.id);
-      if (rec) rec.g.classList.toggle('hidden', !ok);
-    }
-    for (const e of [...edgeEls, ...groupEls]) {
-      const a = byId.get(e.s), b = byId.get(e.t);
-      const ok = a && b && visible(a) && visible(b);
-      e.p.classList.toggle('hidden', !ok);
-    }
-    document.getElementById('count').textContent = shown + ' / ' + D.nodes.length + ' 个知识点';
-  };
-
-  document.getElementById('all').onclick = () => {
-    state.c = new Set(courses); state.l = new Set(lectures); state.tag = '';
-    tagFilter.value = '';
-    for (const cb of checks.querySelectorAll('input')) cb.checked = true;
-    applyFilter();
-  };
-  document.getElementById('none').onclick = () => {
-    state.c = new Set(); state.l = new Set(); state.tag = '';
-    tagFilter.value = '';
-    for (const cb of checks.querySelectorAll('input')) cb.checked = false;
-    applyFilter();
-  };
-
-  // ---------- 搜索 ----------
-  const search = document.getElementById('search');
-  const doSearch = (jump) => {
-    const q = search.value.trim().toLowerCase();
-    for (const n of D.nodes) {
-      const rec = nodeEls.get(n.id);
-      const hit = q && (n.id.toLowerCase().includes(q) || (n.alias || '').toLowerCase().includes(q));
-      if (rec) rec.g.classList.toggle('hit', !!hit);
-    }
-    if (jump && q) {
-      const hit = D.nodes.find((n) => n.id.toLowerCase().includes(q) || (n.alias || '').toLowerCase().includes(q));
-      if (hit) centerOn(hit.x, hit.y);
-    }
-  };
-  search.addEventListener('input', () => doSearch(false));
-  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(true); });
-
-  // ---------- 选中邻域 ----------
-  let selected = null;
-  const clearSel = () => {
-    selected = null;
-    for (const rec of nodeEls.values()) rec.g.classList.remove('sel', 'dim');
-    for (const e of [...edgeEls, ...groupEls]) e.p.classList.remove('hl');
-  };
-  const selectNode = (id) => {
-    if (selected === id) { clearSel(); return; }
-    clearSel();
+  function select(id) {
     selected = id;
-    const keep = new Set([id, ...(neigh.get(id) || [])]);
-    for (const [nid, rec] of nodeEls) {
-      rec.g.classList.toggle('dim', !keep.has(nid));
-      if (nid === id) rec.g.classList.add('sel');
+    $('detail').hidden = !id;
+    if (id) {
+      const n = nodes.get(id);
+      $('nodeName').textContent = id;
+      $('nodeClass').textContent = n.cls.map(p => p.join(' / ')).join(' · ');
+      $('nodeSummary').textContent = n.one;
+      $('nodeStats').textContent = stats(n) + ' · 直接后置 ' + next.get(id).size + ' 个';
+      const a = $('openNote');
+      a.hidden = !n.file;
+      if (n.file) a.href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent(n.file);
+      else a.removeAttribute('href');
     }
-    for (const e of [...edgeEls, ...groupEls]) if (e.s === id || e.t === id) e.p.classList.add('hl');
+    focus();
+  }
+  function refresh() {
+    visible.clear();
+    const step = Number(timeline.value), tag = $('tagFilter').value;
+    for (const n of D.nodes) {
+      const show = (!tag || n.tags.includes(tag)) && pairs.get(n.id).some(p =>
+        courseFilter.has(p[0]) && lectureFilter.has(p[1]) && stepIndex.get(JSON.stringify(p)) <= step);
+      if (show) visible.add(n.id);
+      cards.get(n.id).group.classList.toggle('hidden', !show);
+      dots.get(n.id).classList.toggle('hidden', !show);
+    }
+    for (const e of paths) e.path.classList.toggle('hidden', !visible.has(e.s) || !visible.has(e.t));
+    if (selected && !visible.has(selected)) select(null);
+    else focus();
+    $('count').textContent = visible.size + ' / ' + nodes.size + ' 个知识点';
+    $('timelineLabel').textContent = step ? step + ' / ' + steps.length + ' · ' + steps[step-1].join(' / ') : '0 / ' + steps.length + ' · 起点';
+    $('empty').hidden = visible.size > 0;
+    $('empty').textContent = !nodes.size ? '图中还没有知识点' : (step ? '当前筛选没有匹配的知识点' : '回放起点 · 向右拖动以显示讲次');
+    $('svgExport').disabled = $('pngExport').disabled = !visible.size;
+  }
+  function filterAll(on) {
+    courseFilter.clear(); lectureFilter.clear();
+    if (on) {
+      courses.forEach(v => courseFilter.add(v));
+      lectures.forEach(v => lectureFilter.add(v));
+    }
+    for (const cb of $('checks').querySelectorAll('input')) cb.checked = on;
+    $('tagFilter').value = '';
+    refresh();
+  }
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    $('play').textContent = '播放';
+  }
+  $('play').onclick = () => {
+    if (timer !== null) { stop(); return; }
+    if (Number(timeline.value) >= steps.length) timeline.value = 0;
+    refresh();
+    $('play').textContent = '暂停';
+    timer = setInterval(() => {
+      timeline.value = Number(timeline.value) + 1;
+      refresh();
+      if (Number(timeline.value) >= steps.length) stop();
+    }, 900);
   };
-  svg.addEventListener('click', () => clearSel());
+  timeline.oninput = () => { stop(); refresh(); };
+  $('all').onclick = () => filterAll(true);
+  $('none').onclick = () => filterAll(false);
+  $('tagFilter').onchange = refresh;
+  $('closeDetail').onclick = () => select(null);
+  $('direction').onchange = focus;
+  $('hops').oninput = focus;
+  $('hops').onchange = () => {
+    $('hops').value = Math.min(Number($('hops').max), Math.max(1, Math.floor(Number($('hops').value) || 1)));
+    focus();
+  };
+  $('colorMode').onchange = paint;
+  $('tagAxis').onchange = paint;
+  $('weight').onchange = geometry;
+  $('fit').onclick = fit;
+  $('resetLayout').onclick = () => {
+    moved.clear();
+    persist();
+    for (const n of D.nodes) [n.x, n.y] = originals.get(n.id);
+    geometry();
+    fit();
+  };
+  function search(jump) {
+    const q = $('search').value.trim().toLowerCase();
+    let first = null;
+    for (const n of D.nodes) {
+      const hit = !!q && [n.id, n.alias].some(value => String(value || '').toLowerCase().includes(q));
+      cards.get(n.id).group.classList.toggle('hit', hit);
+      if (hit && visible.has(n.id) && !first) first = n;
+    }
+    if (!jump || !q) return;
+    if (first) {
+      if (narrow.matches) panel(false);
+      zoom = Math.max(zoom, 1);
+      center(first.x, first.y);
+      select(first.id);
+      $('status').textContent = '';
+    } else $('status').textContent = '当前视图没有匹配的知识点。';
+  }
+  $('search').oninput = () => { $('status').textContent = ''; search(false); };
+  $('search').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) search(true); };
 
-  // ---------- 启动 ----------
-  document.getElementById('fit').addEventListener('click', fit);
-  const filtersPanel = document.getElementById('filters');
-  const collapse = document.createElement('button');
-  collapse.textContent = '收起筛选';
-  collapse.addEventListener('click', () => {
-    filtersPanel.classList.toggle('collapsed');
-    collapse.textContent = filtersPanel.classList.contains('collapsed') ? '展开筛选' : '收起筛选';
-  });
-  filtersPanel.querySelector('.row')?.appendChild(collapse);
-  colorMode.addEventListener('change', paint);
-  tagAxis.addEventListener('change', paint);
-  document.getElementById('meta').textContent =
-    `生成于 ${D.generatedAt} · ${D.nodes.length} 点 · ${D.edges.length} 边 · ${D.groups.length} 个 OR 组`;
+  let drag = null;
+  stage.onpointerdown = e => {
+    if (drag || e.button !== 0) return;
+    const card = e.target.closest('.node');
+    const n = card && nodes.get(card.getAttribute('aria-label'));
+    drag = { pointer: e.pointerId, n, x: e.clientX, y: e.clientY, ox: n ? n.x : tx, oy: n ? n.y : ty, active: false };
+    stage.setPointerCapture(e.pointerId);
+  };
+  stage.onpointermove = e => {
+    if (!drag || drag.pointer !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.active && Math.hypot(dx, dy) < 4) return;
+    drag.active = true;
+    stage.classList.add('dragging');
+    const n = drag.n;
+    if (n) {
+      n.x = drag.ox + dx / zoom; n.y = drag.oy + dy / zoom;
+      position(n);
+      for (const path of paths) if (path.s === n.id || path.t === n.id) drawEdge(path);
+    } else {
+      tx = drag.ox + dx; ty = drag.oy + dy;
+      camera();
+    }
+  };
+  function finishDrag(e) {
+    if (!drag || drag.pointer !== e.pointerId) return;
+    const { n, active } = drag;
+    if (active && n) {
+      moved.set(n.id, [n.x, n.y]);
+      persist();
+      miniBounds();
+    } else if (!active && e.type === 'pointerup') select(n && n.id !== selected ? n.id : null);
+    drag = null;
+    stage.classList.remove('dragging');
+  }
+  stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = finishDrag;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') select(null); });
+
+  function staticGraph(format) {
+    const b = bounds(visible);
+    const scale = format === 'png' ? Math.min(2, 8192 / Math.max(b.w, b.h), Math.sqrt(16000000 / (b.w * b.h))) : 1;
+    const width = Math.max(1, Math.round(b.w * scale)), height = Math.max(1, Math.round(b.h * scale));
+    const root = element('svg', { viewBox: [b.x,b.y,b.w,b.h].join(' '), width, height });
+    const title = element('title'), style = element('style');
+    title.textContent = '知识先修图 · ' + visible.size + ' 个知识点';
+    style.textContent = $('graphStyle').textContent;
+    root.append(title, style, element('rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: '#f4f7f4' }));
+    const drawing = scene.cloneNode(true);
+    drawing.removeAttribute('transform');
+    drawing.removeAttribute('id');
+    drawing.querySelectorAll('.hidden').forEach(e => e.remove());
+    root.append(drawing);
+    return { width, height, blob: new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml;charset=utf-8' }) };
+  }
+  function download(blob, suffix) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '知识先修图.' + suffix;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  async function exportImage(format) {
+    if (!visible.size) return;
+    try {
+      const { width, height, blob } = staticGraph(format);
+      if (format === 'svg') { download(blob, format); return; }
+      const url = URL.createObjectURL(blob);
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!png) throw new Error('浏览器无法生成图片');
+        download(png, format);
+      } finally { URL.revokeObjectURL(url); }
+    } catch (err) { $('status').textContent = '导出失败：' + err.message; }
+  }
+  $('svgExport').onclick = () => exportImage('svg');
+  $('pngExport').onclick = () => exportImage('png');
+
+  const narrow = matchMedia('(max-width:700px)');
+  function panel(open) {
+    $('main').classList.toggle('closed', !open);
+    $('panelToggle').setAttribute('aria-expanded', String(open));
+  }
+  $('panelToggle').onclick = () => panel($('main').classList.contains('closed'));
+  narrow.addEventListener('change', () => panel(!narrow.matches));
+  panel(!narrow.matches);
+  $('meta').textContent = '生成于 ' + D.generatedAt + ' UTC · ' + D.edges.length + ' 条先修边 · ' + D.groups.length + ' 个任选组';
+  geometry();
   paint();
-  applyFilter();
+  refresh();
   fit();
-  window.addEventListener('resize', () => apply());
+  new ResizeObserver(camera).observe(stage);
 })();

@@ -17,7 +17,7 @@ dsh plugin --profile web add dsh-mastery-loop
 在装有 Codex CLI 的电脑上运行：
 
 ```bash
-codex plugin marketplace add Noct2vis/dsh-mastery-loop --ref v0.4.0
+codex plugin marketplace add Noct2vis/dsh-mastery-loop --ref v0.5.0
 codex plugin add malo@noct2vis-study
 ```
 
@@ -56,6 +56,12 @@ codex plugin add malo@noct2vis-study
 - **quiz**：出题 → 批改（先判思维链）→ **批改+写回一个动作** → 判达标 → 考前 list。
 
 另有两个只读/派生工具：`sys/layers.json`（分层，`graph.mjs check --layers --write`）给 study 定顺序；`sys/graph.html`（`render-graph.mjs`）把先修图渲染成可缩放的分层图。图重审用 `review.mjs plan`，契约见 `templates.md` §十三。
+
+打开 `sys/graph.html` 即可离线看图。选择「掌握度」会按生成时的复习账本着色。点一个知识点可看做对数、总题数、熟练程度，按方向和跳数追踪前置或后置，也可在 Obsidian 中打开对应笔记。勾选「按直接后置数量放大节点」能找出被多处依赖的点。
+
+「按讲次回放」按配置的课程顺序、讲次名的自然顺序逐步展开；归属多个讲次的点在最早匹配的讲次出现。拖动节点后，同一浏览器会记住位置。「还原节点位置」恢复分层布局。SVG 和 PNG 导出当前筛选范围的整张图，保留着色、邻域高亮和布局。
+
+生成命令为 `node <shared>/scripts/render-graph.mjs <工作区根>`。账本可省略。可用 `--out <文件>` 改变 HTML 输出位置，用 `--vault <Obsidian 库名>` 指定跳转所用的库名（默认取工作区目录名）。
 
 ## 熟练度：不是简单正确率
 

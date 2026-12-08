@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知识先修图 · malo</title>
+<style id="graphStyle">
+.edge{fill:none;stroke:#77869d;stroke-width:1.4;opacity:.55}.edge.or{stroke-dasharray:6 4}
+.edge.hl{stroke:#22695e;stroke-width:3;opacity:1}.edge.dim{opacity:.10}
+.node rect{stroke:#344d5d;stroke-width:.8}.node text{font:13px "Segoe UI","Microsoft YaHei",sans-serif;pointer-events:none}
+.node.hit rect{stroke:#ad5400;stroke-width:3}.node.sel rect,.node:focus-visible rect{stroke:#172e38;stroke-width:3.5}
+.node.dim{opacity:.22}.hidden,[hidden]{display:none!important}
+</style>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;color:#20343c;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;background:#f5f7f6}
+body{display:grid;grid-template-rows:auto minmax(0,1fr)}header{min-height:58px;display:flex;align-items:center;gap:14px;padding:10px 20px;background:#153d37;color:white}
+h1{font-size:19px;letter-spacing:.03em;margin:0}h2,summary{font-size:14px;font-weight:650}h2{margin:0 0 7px}
+#count{color:#cee1d7;font-size:13px}header .actions{margin-left:auto}.actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit}button,select,input[type=search],input[type=number]{border:1px solid #bacac7;border-radius:6px;background:white;padding:5px 8px}
+button,select,summary,label:has(input[type=checkbox]){cursor:pointer}button:hover{background:#e6f0eb}button:disabled{opacity:.5;cursor:default}
+header button{color:#17473e;background:#f2f7f3;border-color:transparent}input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #297a67;outline-offset:2px}
+main{min-height:0;display:grid;grid-template-columns:285px minmax(0,1fr)}main.closed{grid-template-columns:1fr}main.closed aside{display:none}
+aside{overflow:auto;padding:15px;background:#fff;border-right:1px solid #cfdbd5;scrollbar-width:thin}
+section,details.controls{padding:12px 0;border-bottom:1px solid #e1e8e4}aside>section:first-child{padding-top:0}
+summary{cursor:pointer}.field{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:7px 0}.field select{max-width:71%}
+input[type=search],input[type=range]{width:100%}input[type=range],input[type=checkbox]{accent-color:#256c5d}
+small,.muted,output{font-size:12px;color:#50645f}#checks label{display:block}#checks strong{display:block;margin-top:7px}
+#content{min-width:0;min-height:0;position:relative;overflow:hidden;background-color:#f4f7f4;background-image:radial-gradient(#cdd8d0 .8px,transparent .8px);background-size:18px 18px}
+#stage{width:100%;height:100%;display:block;touch-action:none;cursor:grab}#stage.dragging{cursor:grabbing}.node{cursor:pointer;user-select:none}
+#legend{position:absolute;right:12px;top:12px;max-width:195px;max-height:33%;overflow:auto}
+.overlay{border:1px solid #cbd8d0;border-radius:8px;background:#fffffff2;padding:7px 10px}
+#legendBody{padding-top:3px}.item{display:flex;align-items:center;gap:7px;font-size:12px}.dot{width:9px;height:9px;border-radius:3px;flex:none}
+#mini{position:absolute;bottom:12px;right:12px;width:158px;height:94px;padding:0;cursor:crosshair}
+#detail{position:absolute;left:12px;bottom:12px;max-width:min(390px,calc(100% - 196px));max-height:48%;overflow:auto;padding:11px 14px}
+#detail h2{overflow-wrap:anywhere}#detail p{margin:3px 0;white-space:pre-line}#detail a{color:#145c4c}
+#detail button{float:right;font-size:12px;margin-left:8px}#empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+#status{margin:6px 0 0}#status:empty{display:none}#meta{margin:12px 0}
+@media(max-width:700px){header{gap:6px;padding:7px 10px;flex-wrap:wrap}h1{font-size:16px}header button{font-size:12px}
+main{grid-template-columns:minmax(0,1fr);position:relative}aside{position:absolute;z-index:3;left:0;top:0;bottom:0;width:min(285px,85vw);box-shadow:3px 2px 12px #203a3426}
+#mini{width:88px;height:58px}#detail{max-width:calc(100% - 123px)}#legend{max-width:40%}}
+</style>
+</head>
+<body>
+<header><button id="panelToggle" aria-controls="controls" aria-expanded="true">视图设置</button><h1>知识先修图</h1><span id="count"></span>
+<div class="actions"><button id="fit">适应视图</button><button id="svgExport" aria-label="导出 SVG">导出 SVG</button><button id="pngExport" aria-label="导出 PNG">导出 PNG</button></div></header>
+<main id="main">
+<aside id="controls" aria-label="视图设置">
+<section><label for="search"><strong>定位知识点</strong></label><input id="search" type="search" placeholder="名称或别名，回车定位"></section>
+<section><h2>节点外观</h2><label class="field">着色<select id="colorMode"><option value="cat0">课程</option><option value="cat1">讲次</option><option value="tag">标签</option><option value="mastery">掌握度</option></select></label>
+<select id="tagAxis" aria-label="着色标签" hidden></select>
+<label><input type="checkbox" id="weight"> 按直接后置数量放大节点</label></section>
+<section><h2>选中节点的邻域</h2><div class="field"><select id="direction" aria-label="邻域方向"><option value="both">前置和后置</option><option value="up">只看前置</option><option value="down">只看后置</option></select>
+<label>跳数 <input id="hops" type="number" min="1" step="1" value="1" style="width:4.2em"></label></div></section>
+<section><h2><label for="timeline">按讲次回放</label></h2><output id="timelineLabel" for="timeline"></output>
+<input id="timeline" type="range" min="0" value="0"><button id="play">播放</button></section>
+<details class="controls"><summary>课程、讲次与标签筛选</summary><div class="actions"><button id="all">全选</button><button id="none">清空</button></div>
+<div id="checks"></div><label class="field">标签<select id="tagFilter"><option value="">全部标签</option></select></label></details>
+<section><button id="resetLayout">还原节点位置</button> <small>拖动节点可调整布局</small></section>
+<p id="meta" class="muted"></p>
+</aside>
+<div id="content"><svg id="stage" aria-label="先修关系图"><g id="scene"></g></svg>
+<details id="legend" class="overlay" open><summary>图例</summary><div id="legendBody"></div></details>
+<svg id="mini" class="overlay" aria-label="全图导航"></svg>
+<div id="detail" class="overlay" hidden><button id="closeDetail" aria-label="关闭节点详情">关闭</button><h2 id="nodeName"></h2><p id="nodeClass" class="muted"></p><p id="nodeSummary"></p><p id="nodeStats"></p><a id="openNote">在 Obsidian 中打开</a></div>
+<div id="empty" class="overlay" hidden></div>
+</div></main>
+<div id="status" role="status" aria-live="polite"></div>
+<script>window.__GRAPH_DATA__ = <!-- GRAPH_DATA -->;</script>
+<script>
+<!-- GRAPH_VIEW -->
+</script>
+</body>
+</html>
