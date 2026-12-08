@@ -19,22 +19,25 @@
   const edges = element('g'), points = element('g');
   scene.append(defs, edges, points);
   const previous = new Map(), next = new Map();
-  const originals = new Map(), moved = new Map();
+  const moved = new Map();
   for (const n of D.nodes) {
     previous.set(n.id, new Set());
     next.set(n.id, new Set());
-    originals.set(n.id, n.x);
   }
-  const storageKey = 'malo:graph:layout:1:' + D.layoutKey;
-  try {
-    for (const [id, saved] of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
-      // 旧版保存 [x, y]。只沿用横向偏好，纵坐标始终取本次生成的拓扑层。
-      const x = Array.isArray(saved) ? saved[0] : saved;
-      if (!nodes.has(id) || !Number.isFinite(x)) continue;
-      nodes.get(id).x = x;
-      moved.set(id, x);
-    }
-  } catch { /* 本地存储不可用时，仍可在本页调整。 */ }
+  const fullLayoutKey = 'malo:graph:layout:1:' + D.layoutKey;
+  let storageKey;
+  function loadLayout(key) {
+    if (storageKey === key) return;
+    storageKey = key;
+    moved.clear();
+    try {
+      for (const [id, saved] of JSON.parse(localStorage.getItem(key) || '[]')) {
+        // 旧版全图保存 [x, y]。只沿用横向偏好。
+        const x = Array.isArray(saved) ? saved[0] : saved;
+        if (nodes.has(id) && Number.isFinite(x)) moved.set(id, x);
+      }
+    } catch { /* 本地存储不可用时，仍可在本页调整。 */ }
+  }
   function persist() {
     try {
       if (moved.size) localStorage.setItem(storageKey, JSON.stringify([...moved]));
@@ -69,51 +72,47 @@
   let steps = [];
   const tags = [...new Set(D.nodes.flatMap(n => n.tags))].sort(sort);
   const courseFilter = new Set(courses), lectureFilter = new Set(lectures);
-  const courseButtons = new Map();
+  const courseChecks = new Map();
   const visible = new Set();
   let selected = null, timer = null;
   const timeline = $('timeline');
   $('hops').max = Math.max(1, nodes.size - 1);
-  function checkList(title, values, filter) {
+  function buildLectureList() {
     const heading = document.createElement('strong');
-    heading.textContent = title;
+    heading.textContent = levels[1] || '讲次';
     $('checks').append(heading);
-    for (const value of values) {
+    for (const value of lectures) {
       const label = document.createElement('label');
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.checked = true;
-      input.dataset.axis = filter === courseFilter ? 'course' : 'lecture';
       input.value = value;
       input.onchange = () => {
-        if (input.checked) filter.add(value); else filter.delete(value);
+        if (input.checked) lectureFilter.add(value); else lectureFilter.delete(value);
         updateScope();
       };
       label.append(input, ' ' + value);
       $('checks').append(label);
     }
   }
-  checkList(levels[0] || '课程', courses, courseFilter);
-  checkList(levels[1] || '讲次', lectures, lectureFilter);
+  buildLectureList();
   for (const course of [null, ...courses]) {
-    const btn = document.createElement('button');
-    btn.className = 'course';
+    const label = document.createElement('label'), check = document.createElement('input');
+    label.className = 'course';
+    check.type = 'checkbox';
+    check.disabled = !courses.length;
     const name = document.createElement('span'), count = document.createElement('span');
     name.textContent = course ?? '全部课程';
     count.textContent = course === null ? nodes.size : D.nodes.filter(n => pairs.get(n.id).some(p => p[0] === course)).length;
-    btn.append(name, count);
-    courseButtons.set(course, btn);
-    $('courseIndex').append(btn);
-    btn.onclick = () => {
-      courseFilter.clear();
-      for (const c of course === null ? courses : [course]) courseFilter.add(c);
-      lectures.forEach(l => lectureFilter.add(l));
-      for (const cb of $('checks').querySelectorAll('input')) cb.checked = cb.dataset.axis === 'lecture' || courseFilter.has(cb.value);
-      $('tagFilter').value = '';
-      if (narrow.matches) panel(false);
-      select(null);
+    count.setAttribute('aria-hidden', 'true');
+    label.append(check, name, count);
+    courseChecks.set(course, check);
+    $('courseIndex').append(label);
+    check.onchange = () => {
+      for (const c of course === null ? courses : [course]) {
+        if (check.checked) courseFilter.add(c); else courseFilter.delete(c);
+      }
       updateScope();
-      fit();
     };
   }
   for (const tag of tags) {
@@ -199,10 +198,14 @@
   }
   const viewport = element('rect', { fill: '#000000', 'fill-opacity': .06, stroke: '#000000', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' });
   mini.append(viewport);
+  function place(n) {
+    cards.get(n.id).group.setAttribute('transform', 'translate(' + n.x + ' ' + n.y + ')');
+    dots.get(n.id).setAttribute('cx', n.x);
+    dots.get(n.id).setAttribute('cy', n.y);
+  }
   function position(n) {
-    const { group, rect, band, caption, text } = cards.get(n.id);
+    const { rect, band, caption, text } = cards.get(n.id);
     const factor = $('weight').checked ? Math.min(1.65, 1 + Math.log2(1 + next.get(n.id).size) * .13) : 1;
-    group.setAttribute('transform', 'translate(' + n.x + ' ' + n.y + ')');
     // 同层相邻节点仍留出间隔，权重主要通过高度区分。
     n.height = D.h * factor;
     n.width = Math.min(D.col - 12, D.w * factor);
@@ -210,8 +213,7 @@
     rect.setAttribute('width', n.width); rect.setAttribute('height', n.height);
     band.setAttribute('x', -n.width / 2); band.setAttribute('y', -n.height / 2); band.setAttribute('height', n.height);
     caption.setAttribute('x', -n.width / 2 + 12); text.setAttribute('x', -n.width / 2 + 12);
-    dots.get(n.id).setAttribute('cx', n.x);
-    dots.get(n.id).setAttribute('cy', n.y);
+    place(n);
   }
   function drawEdge(e) {
     const a = nodes.get(e.s), b = nodes.get(e.t);
@@ -230,7 +232,7 @@
     return { x: x0 - 24, y: y0 - 24, w: x1 - x0 + 48, h: y1 - y0 + 48 };
   }
   function miniBounds() {
-    const b = bounds(nodes.keys());
+    const b = bounds(steps.map(n => n.id));
     mini.setAttribute('viewBox', [b.x,b.y,b.w,b.h].join(' '));
     for (const dot of dots.values()) dot.setAttribute('r', Math.max(6, b.w / 250, b.h / 160));
   }
@@ -240,6 +242,10 @@
     miniBounds();
   }
   let tx = 0, ty = 0, zoom = 1;
+  let finishTransition = null;
+  function settleLayout() {
+    if (finishTransition) finishTransition();
+  }
   function camera() {
     $('zoomLevel').textContent = Math.round(zoom * 100) + '%';
     scene.setAttribute('transform', 'translate(' + tx + ' ' + ty + ') scale(' + zoom + ')');
@@ -258,6 +264,68 @@
     zoom = Math.min(1.4, .94 * stage.clientWidth / b.w, .94 * stage.clientHeight / b.h) || 1;
     center(b.x + b.w / 2, b.y + b.h / 2);
   }
+  function reflow(oldVisible, animate) {
+    const rows = new Map();
+    for (const n of steps) {
+      if (!rows.has(n.depth)) rows.set(n.depth, []);
+      rows.get(n.depth).push(n);
+    }
+    const startView = { tx, ty, zoom };
+    const moving = [];
+    // 收起时可在两套有序层之间平滑过渡。展开时先落到正确层，避免新出现的边短暂倒指。
+    const shrinking = steps.every(n => oldVisible.has(n.id));
+    let rowIndex = 0;
+    for (const row of rows.values()) {
+      row.forEach((n, i) => {
+        const x = moved.get(n.id) ?? (i - (row.length - 1) / 2) * D.col;
+        const y = rowIndex * D.row;
+        const fromX = oldVisible.has(n.id) ? n.x : x;
+        const fromY = shrinking ? n.y : y;
+        if (fromX !== x || fromY !== y) moving.push({ n, fromX, fromY, x, y });
+        n.x = x;
+        n.y = y;
+        place(n);
+      });
+      rowIndex++;
+    }
+    const scopeIds = new Set(steps.map(n => n.id));
+    const connections = paths.filter(e => scopeIds.has(e.s) && scopeIds.has(e.t));
+    connections.forEach(drawEdge);
+    miniBounds();
+    fit();
+    if (!animate || !steps.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const endView = { tx, ty, zoom };
+    function draw(t) {
+      for (const { n, fromX, fromY, x, y } of moving) {
+        n.x = fromX + (x - fromX) * t;
+        n.y = fromY + (y - fromY) * t;
+        place(n);
+      }
+      if (moving.length) connections.forEach(drawEdge);
+      tx = startView.tx + (endView.tx - startView.tx) * t;
+      ty = startView.ty + (endView.ty - startView.ty) * t;
+      zoom = startView.zoom + (endView.zoom - startView.zoom) * t;
+      camera();
+    }
+    let frame;
+    const start = performance.now();
+    function tick(now) {
+      const t = Math.min(1, (now - start) / 240);
+      draw(1 - (1 - t) ** 3);
+      if (t < 1) frame = requestAnimationFrame(tick);
+      else finishTransition = null;
+    }
+    finishTransition = () => {
+      cancelAnimationFrame(frame);
+      draw(1);
+      finishTransition = null;
+    };
+    draw(0);
+    frame = requestAnimationFrame(tick);
+  }
+  document.addEventListener('pointerdown', settleLayout, true);
+  document.addEventListener('keydown', settleLayout, true);
   function zoomAtCenter(factor) {
     const x = (stage.clientWidth / 2 - tx) / zoom, y = (stage.clientHeight / 2 - ty) / zoom;
     zoom = Math.min(5, Math.max(.002, zoom * factor));
@@ -271,6 +339,7 @@
   };
   stage.addEventListener('wheel', e => {
     e.preventDefault();
+    settleLayout();
     const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const k = Math.max(.002, Math.min(5, zoom * Math.exp(-e.deltaY * .0015)));
     tx = x - (x-tx) * k / zoom; ty = y - (y-ty) * k / zoom;
@@ -358,8 +427,10 @@
     }
     focus();
   }
-  function updateScope() {
+  function updateScope(animate = true) {
+    settleLayout();
     stop();
+    const oldVisible = new Set(visible);
     const tag = $('tagFilter').value;
     // 生成器按拓扑层输出节点。筛选只取该序列的子序列，不重新排列节点。
     steps = D.nodes.filter(n => (!tag || n.tags.includes(tag)) &&
@@ -367,7 +438,17 @@
     timeline.max = steps.length;
     timeline.value = steps.length;
     timeline.disabled = $('play').disabled = !steps.length;
+    const scopeKey = steps.length === nodes.size ? fullLayoutKey : fullLayoutKey + ':scope:' + JSON.stringify([
+      courses.filter(c => courseFilter.has(c)), lectureFilter.size === lectures.length ? null : lectures.filter(l => lectureFilter.has(l)), tag,
+    ]);
+    loadLayout(scopeKey);
+    for (const [course, check] of courseChecks) {
+      check.checked = course === null ? courses.length > 0 && courseFilter.size === courses.length : courseFilter.has(course);
+      check.indeterminate = course === null && courseFilter.size > 0 && courseFilter.size < courses.length;
+    }
+    if (selected !== null) select(null);
     refresh();
+    reflow(oldVisible, animate);
   }
   function refresh() {
     visible.clear();
@@ -385,9 +466,8 @@
       if (selected) relatedNotes(selected);
     }
     $('count').textContent = visible.size + ' / ' + nodes.size + ' 个知识点';
-    const scope = courseFilter.size === courses.length ? null : courseFilter.size === 1 ? [...courseFilter][0] : undefined;
-    for (const [course, btn] of courseButtons) btn.setAttribute('aria-pressed', String(scope === course));
-    $('scope').textContent = (scope === undefined ? '自选范围' : scope ?? '全库') + ' · 上方为前置，虚线为任选';
+    const scope = courseFilter.size === courses.length ? '全库' : courseFilter.size === 1 ? [...courseFilter][0] : '已选 ' + courseFilter.size + ' 门课';
+    $('scope').textContent = scope + ' · 上方为前置，虚线为任选';
     const current = steps[step - 1];
     $('timelineLabel').textContent = current ? step + ' / ' + steps.length + ' · 第 ' + (current.depth + 1) + ' 层 · ' + current.id : '0 / ' + steps.length + ' · 起点';
     timeline.setAttribute('aria-valuetext', $('timelineLabel').textContent);
@@ -411,6 +491,7 @@
     $('play').textContent = '播放';
   }
   function showStep(step) {
+    settleLayout();
     timeline.value = step;
     refresh();
     const n = steps[step - 1];
@@ -430,7 +511,7 @@
   timeline.oninput = () => { stop(); showStep(Number(timeline.value)); };
   $('all').onclick = () => filterAll(true);
   $('none').onclick = () => filterAll(false);
-  $('tagFilter').onchange = updateScope;
+  $('tagFilter').onchange = () => updateScope();
   $('closeDetail').onclick = () => select(null);
   $('direction').onchange = focus;
   $('hops').oninput = focus;
@@ -443,11 +524,10 @@
   $('weight').onchange = geometry;
   $('fit').onclick = () => { select(null); fit(); };
   $('resetLayout').onclick = () => {
+    settleLayout();
     moved.clear();
     persist();
-    for (const n of D.nodes) n.x = originals.get(n.id);
-    geometry();
-    fit();
+    reflow(visible, false);
   };
   function search(jump) {
     const q = $('search').value.trim().toLowerCase();
@@ -506,6 +586,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') select(null); });
 
   function staticGraph(format) {
+    settleLayout();
     const b = bounds(visible);
     const scale = format === 'png' ? Math.min(2, 8192 / Math.max(b.w, b.h), Math.sqrt(16000000 / (b.w * b.h))) : 1;
     const width = Math.max(1, Math.round(b.w * scale)), height = Math.max(1, Math.round(b.h * scale));
@@ -564,8 +645,7 @@
   $('meta').textContent = '生成于 ' + D.generatedAt + ' UTC · ' + D.edges.length + ' 条先修边 · ' + D.groups.length + ' 个任选组';
   geometry();
   paint();
-  updateScope();
-  fit();
+  updateScope(false);
   if (zoom < .3 && D.nodes.length) {
     // 密集图从一处基础概念开始读。全览按钮始终可回到整图。
     const roots = D.nodes.filter(n => !previous.get(n.id).size);

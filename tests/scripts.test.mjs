@@ -93,6 +93,49 @@ test('图谱按所有有向边分层，深层任选前置先于目标，有环�
   assert.equal(readFileSync(output, 'utf8'), original);
 });
 
+// MALO_TEST_BROWSER 可指向 Chromium 或 Edge。直接在离线 HTML 中操作目录。
+test('课程复选框取并集，筛选后压紧行列，恢复全选时还原全库', { skip: !process.env.MALO_TEST_BROWSER }, t => {
+  const entries = { A1: ['甲'], Common: ['甲', '乙'], B1: ['乙'], C1: ['丙'], Bridge: ['乙'], A2: ['甲'] };
+  const root = kb(Object.fromEntries(Object.entries(entries).map(([name, courses]) => [
+    name, '---\n分类: ' + JSON.stringify(courses.map(c => c + '/L1')) + '\n---\n',
+  ])));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 4 }));
+  const dependencies = [{ from: 'A1', to: 'Bridge' }, { from: 'Bridge', to: 'A2' }, { from: 'Common', to: 'A2' }];
+  writeFileSync(join(root, 'sys', 'graph.json'), graph(dependencies));
+  writeFileSync(join(root, 'sys', 'layers.json'), JSON.stringify({
+    depth: { A1: 0, Common: 0, B1: 0, C1: 0, Bridge: 1, A2: 2 },
+    layers: [['A1', 'Common', 'B1', 'C1'], ['Bridge'], ['A2']],
+  }));
+  execFileSync(process.execPath, [join(SCRIPTS, 'render-graph.mjs'), root]);
+  function exercise() {
+    const labels = Array.from(document.querySelectorAll('#courseIndex label'));
+    const input = course => labels.find(label => label.querySelector('span').textContent === course).querySelector('input');
+    const all = input('全部课程');
+    const visible = () => Array.from(document.querySelectorAll('.node:not(.hidden)'), n => n.getAttribute('aria-label')).sort().join(',');
+    const pos = id => document.querySelector('.node[aria-label="' + id + '"]').transform.baseVal.getItem(0).matrix;
+    const before = pos('A2').f;
+    all.click();
+    if (visible() || !document.getElementById('play').disabled) return 'empty';
+    input('甲').click();
+    if (!all.indeterminate || visible() !== 'A1,A2,Common') return 'single';
+    if (pos('A2').f !== before / 2 || Math.abs(pos('A1').e - pos('Common').e) !== window.__GRAPH_DATA__.col) return 'gaps';
+    input('乙').click();
+    if (visible() !== 'A1,A2,B1,Bridge,Common') return 'union';
+    if (!(pos('A1').f < pos('Bridge').f && pos('Bridge').f < pos('A2').f)) return 'direction';
+    all.click();
+    if (!all.checked || all.indeterminate || visible().split(',').length !== 6 || pos('A2').f !== before) return 'restore';
+    return 'pass';
+  }
+  const file = join(root, 'sys', 'graph.html');
+  const probe = '<script>document.body.dataset.scopeTest = (' + exercise.toString() + ')();</script>';
+  writeFileSync(file, readFileSync(file, 'utf8').replace('</body>', () => probe + '</body>'));
+  const dom = execFileSync(process.env.MALO_TEST_BROWSER, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--disable-background-networking', '--force-prefers-reduced-motion',
+    '--user-data-dir=' + join(root, 'browser-profile'), '--dump-dom', pathToFileURL(file).href,
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000 });
+  assert.equal(dom.match(/<body[^>]*data-scope-test="([^"]+)"/)?.[1], 'pass');
+});
+
 test('graph: OR 组合法时通过', () => {
   const root = kb({
     A: note('_（暂无）_', '- [[kb/knowledge/B.md|B]]\n- [[kb/knowledge/C.md|C]]'),

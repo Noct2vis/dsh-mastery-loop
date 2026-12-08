@@ -17,7 +17,7 @@ dsh plugin --profile web add dsh-mastery-loop
 在装有 Codex CLI 的电脑上运行：
 
 ```bash
-codex plugin marketplace add Noct2vis/dsh-mastery-loop --ref v0.5.2
+codex plugin marketplace add Noct2vis/dsh-mastery-loop --ref v0.5.3
 codex plugin add malo@noct2vis-study
 ```
 
@@ -57,7 +57,9 @@ codex plugin add malo@noct2vis-study
 
 另有两个只读/派生工具：`sys/layers.json`（分层，`graph.mjs check --layers --write`）给 study 定顺序；`sys/graph.html`（`render-graph.mjs`）把先修图渲染成可缩放的分层图。图重审用 `review.mjs plan`，契约见 `templates.md` §十三。
 
-打开 `sys/graph.html` 即可离线看图。从左侧课程目录选择范围，或按名称、别名搜索。密集的大图会从直接后置最多的基础概念开始，点「全览」可看当前范围的整张图。选中知识点后，页边笔记会显示答题统计、摘要和 Obsidian 链接，点击前置或后置名称可沿图继续阅读。
+打开 `sys/graph.html` 即可离线看图。左侧课程目录可同时勾选多门课，「全部课程」可一次全选或清空。跨课程的知识点只出现一次。每次改变筛选，剩余节点会在各层内靠拢，空层收起，视口随之调整。每个筛选范围分别记住拖动过的位置。
+
+可按名称或别名搜索。密集的大图会从直接后置最多的基础概念开始，点「全览」可看当前范围的整张图。选中知识点后，页边笔记会显示答题统计、摘要和 Obsidian 链接，点击前置或后置名称可沿图继续阅读。
 
 在「筛选与外观」里选择「掌握度」，可按生成时的复习账本着色。勾选「按直接后置数调整大小」可找出被多处依赖的点。「关系与布局」可指定追踪的方向和跳数。
 

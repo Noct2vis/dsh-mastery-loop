@@ -27,8 +27,8 @@ h1{font:400 clamp(26px,2.6vw,40px)/1.1 var(--display);letter-spacing:-.05em}.too
 main{min-height:0;display:grid;grid-template-columns:256px minmax(0,1fr)}main.closed{grid-template-columns:1fr}main.closed aside{display:none}
 aside{border-right:1px solid var(--rule);padding:20px 16px 16px 24px;overflow:auto;scrollbar-width:thin;background:white}
 h2{font:400 26px/1.12 var(--display)}aside section,aside details{padding:16px 0;border-bottom:1px solid var(--rule)}aside section:first-child{padding-top:0}
-#index{padding:0 0 16px}#index h2{margin-bottom:12px}.course{width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 4px;text-align:left;line-height:1.3}
-.course span:last-child{font:12px var(--sans);font-variant-numeric:tabular-nums}.course[aria-pressed=true]{background:#000;color:#fff;padding-left:8px;padding-right:8px}.course[aria-pressed=true]:hover{background:#1a1a1a}
+#index{padding:0 0 16px}#index h2{margin-bottom:12px}.course{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 4px;line-height:1.3}
+.course input{margin:0;width:15px;height:15px}.course:hover,.course:focus-within{background:var(--wash)}.course:first-child{border-bottom:1px solid var(--rule);font-weight:700}.course span:last-child{font:12px var(--sans);font-variant-numeric:tabular-nums;color:var(--muted)}
 summary,.fieldTitle{font-size:14px;font-weight:700}summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}summary::-webkit-details-marker{display:none}
 summary::after{content:'+';font:20px/1 var(--sans);font-weight:400}details[open]>summary::after{content:'−'}details[open]>summary{margin-bottom:12px}
 .field{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}.field select{max-width:70%}
@@ -72,7 +72,7 @@ footer{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 8px;pa
 <div class="tools"><span id="count"></span><button id="panelToggle" aria-controls="controls" aria-expanded="true">图谱目录</button>
 <div class="exports"><span>导出</span><button id="svgExport" aria-label="导出 SVG">SVG</button><button id="pngExport" aria-label="导出 PNG">PNG</button></div></div></header>
 <main id="main"><aside id="controls" aria-label="图谱目录">
-<section id="index"><h2>课程目录</h2><nav id="courseIndex" aria-label="按课程查看"></nav></section>
+<section id="index"><h2>课程目录</h2><div id="courseIndex" role="group" aria-label="选择课程，可多选"></div></section>
 <section><label for="search" class="fieldTitle">查找知识点</label><input id="search" type="search" placeholder="输入名称或别名，回车定位"></section>
 <details id="legend" open><summary>图例</summary><div id="legendBody"></div></details>
 <details class="controls"><summary>筛选与外观</summary><label class="field">节点着色<select id="colorMode"><option value="cat0">课程</option><option value="cat1">讲次</option><option value="tag">标签</option><option value="mastery">掌握度</option></select></label>
