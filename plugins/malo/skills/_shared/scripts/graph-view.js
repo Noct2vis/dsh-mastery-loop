@@ -65,6 +65,7 @@
   const stepIndex = new Map(steps.map((p, i) => [JSON.stringify(p), i + 1]));
   const tags = [...new Set(D.nodes.flatMap(n => n.tags))].sort(sort);
   const courseFilter = new Set(courses), lectureFilter = new Set(lectures);
+  const courseButtons = new Map();
   const visible = new Set();
   let selected = null, timer = null;
   const timeline = $('timeline');
@@ -81,6 +82,8 @@
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.checked = true;
+      input.dataset.axis = filter === courseFilter ? 'course' : 'lecture';
+      input.value = value;
       input.onchange = () => {
         if (input.checked) filter.add(value); else filter.delete(value);
         refresh();
@@ -91,13 +94,36 @@
   }
   checkList(levels[0] || '课程', courses, courseFilter);
   checkList(levels[1] || '讲次', lectures, lectureFilter);
+  for (const course of [null, ...courses]) {
+    const btn = document.createElement('button');
+    btn.className = 'course';
+    const name = document.createElement('span'), count = document.createElement('span');
+    name.textContent = course ?? '全部课程';
+    count.textContent = course === null ? nodes.size : D.nodes.filter(n => pairs.get(n.id).some(p => p[0] === course)).length;
+    btn.append(name, count);
+    courseButtons.set(course, btn);
+    $('courseIndex').append(btn);
+    btn.onclick = () => {
+      stop();
+      timeline.value = timeline.max;
+      courseFilter.clear();
+      for (const c of course === null ? courses : [course]) courseFilter.add(c);
+      lectures.forEach(l => lectureFilter.add(l));
+      for (const cb of $('checks').querySelectorAll('input')) cb.checked = cb.dataset.axis === 'lecture' || courseFilter.has(cb.value);
+      $('tagFilter').value = '';
+      if (narrow.matches) panel(false);
+      select(null);
+      refresh();
+      fit();
+    };
+  }
   for (const tag of tags) {
     $('tagFilter').add(new Option(tag, tag));
     $('tagAxis').add(new Option(tag, tag));
   }
 
-  const grades = new Map([['无账本记录', '#d0d5da'], ['尚未做题', '#d9e4ed'], ['低于 50%', '#e99d89'],
-    ['50% 至不足 90%', '#f1ca79'], ['90% 及以上', '#81c7ab']]);
+  const grades = new Map([['无账本记录', '#ffffff'], ['尚未做题', '#f5f5f5'], ['低于 50%', '#000000'],
+    ['50% 至不足 90%', '#757575'], ['90% 及以上', '#e0e0e0']]);
   function grade(n) {
     if (!n.mastery) return '无账本记录';
     const p = n.mastery.score;
@@ -118,16 +144,21 @@
   function paint() {
     const mode = $('colorMode').value, tag = $('tagAxis').value;
     $('tagAxis').hidden = mode !== 'tag';
-    const colors = colorSets[mode] || new Map([['含所选标签', '#f1ca79'], ['其他', '#c8d2db']]);
+    const colors = colorSets[mode] || new Map([['含所选标签', '#000000'], ['其他', '#e0e0e0']]);
     for (const n of D.nodes) {
       let key;
       if (mode === 'mastery') key = grade(n);
       else if (mode === 'tag') key = n.tags.includes(tag) ? '含所选标签' : '其他';
       else key = pairs.get(n.id)[0][mode === 'cat0' ? 0 : 1];
-      const fill = colors.get(key), { rect, text } = cards.get(n.id);
-      rect.setAttribute('fill', fill);
-      const [r, g, b] = fill.match(/\w\w/g).map(v => parseInt(v, 16));
-      text.setAttribute('fill', .299*r + .587*g + .114*b > 140 ? '#10232c' : '#ffffff');
+      const fill = colors.get(key), { rect, band, text, caption } = cards.get(n.id);
+      const solid = mode === 'mastery' || mode === 'tag';
+      rect.setAttribute('fill', solid ? fill : '#ffffff');
+      band.setAttribute('fill', fill);
+      const ink = solid && (fill === '#000000' || fill === '#757575') ? '#ffffff' : '#000000';
+      text.setAttribute('fill', ink);
+      caption.setAttribute('fill', ink);
+      const context = mode === 'mastery' ? grade(n) : mode === 'tag' ? key : pairs.get(n.id)[0][mode === 'cat1' ? 1 : 0];
+      caption.textContent = shorten(context, '10px Arial, "Microsoft YaHei", sans-serif', D.w - 25);
       dots.get(n.id).setAttribute('fill', fill);
     }
     $('legendBody').replaceChildren();
@@ -140,15 +171,24 @@
       $('legendBody').append(row);
     }
   }
+  const measure = document.createElement('canvas').getContext('2d');
+  function shorten(value, font, width) {
+    measure.font = font;
+    const chars = Array.from(value);
+    if (measure.measureText(value).width <= width) return value;
+    while (chars.length && measure.measureText(chars.join('') + '…').width > width) chars.pop();
+    return chars.join('') + '…';
+  }
   for (const n of D.nodes) {
     const group = element('g', { class: 'node', tabindex: 0, role: 'button', 'aria-label': n.id });
-    const rect = element('rect', { rx: 7 }), text = element('text', { 'text-anchor': 'middle', dy: '.36em' });
-    text.textContent = n.id.length > 13 ? n.id.slice(0, 12) + '…' : n.id;
+    const rect = element('rect', { class: 'paper' }), band = element('rect', { class: 'band', width: 4 });
+    const text = element('text', { class: 'pointName', y: 11 }), caption = element('text', { class: 'pointClass', y: -6 });
+    text.textContent = shorten(n.id, '15px Georgia, "Times New Roman", SimSun, serif', D.w - 25);
     const title = element('title');
     title.textContent = [n.id, n.alias, ...n.cls.map(p => p.join(' / ')), n.one, stats(n)].filter(Boolean).join('\n');
-    group.append(rect, text, title);
+    group.append(rect, band, caption, text, title);
     points.append(group);
-    cards.set(n.id, { group, rect, text });
+    cards.set(n.id, { group, rect, band, caption, text });
     group.onkeydown = event => {
       if (!['Enter', ' '].includes(event.key)) return;
       event.preventDefault();
@@ -158,10 +198,10 @@
     mini.append(dot);
     dots.set(n.id, dot);
   }
-  const viewport = element('rect', { fill: '#377c6722', stroke: '#235d4e', 'stroke-width': 1.3, 'vector-effect': 'non-scaling-stroke' });
+  const viewport = element('rect', { fill: '#000000', 'fill-opacity': .06, stroke: '#000000', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' });
   mini.append(viewport);
   function position(n) {
-    const { group, rect } = cards.get(n.id);
+    const { group, rect, band, caption, text } = cards.get(n.id);
     const factor = $('weight').checked ? Math.min(1.65, 1 + Math.log2(1 + next.get(n.id).size) * .13) : 1;
     group.setAttribute('transform', 'translate(' + n.x + ' ' + n.y + ')');
     // 同层相邻节点仍留出间隔，权重主要通过高度区分。
@@ -169,6 +209,8 @@
     n.width = Math.min(D.col - 12, D.w * factor);
     rect.setAttribute('x', -n.width / 2); rect.setAttribute('y', -n.height / 2);
     rect.setAttribute('width', n.width); rect.setAttribute('height', n.height);
+    band.setAttribute('x', -n.width / 2); band.setAttribute('y', -n.height / 2); band.setAttribute('height', n.height);
+    caption.setAttribute('x', -n.width / 2 + 12); text.setAttribute('x', -n.width / 2 + 12);
     dots.get(n.id).setAttribute('cx', n.x);
     dots.get(n.id).setAttribute('cy', n.y);
   }
@@ -201,6 +243,7 @@
   }
   let tx = 0, ty = 0, zoom = 1;
   function camera() {
+    $('zoomLevel').textContent = Math.round(zoom * 100) + '%';
     scene.setAttribute('transform', 'translate(' + tx + ' ' + ty + ') scale(' + zoom + ')');
     viewport.setAttribute('x', -tx / zoom);
     viewport.setAttribute('y', -ty / zoom);
@@ -217,6 +260,13 @@
     zoom = Math.min(1.4, .94 * stage.clientWidth / b.w, .94 * stage.clientHeight / b.h) || 1;
     center(b.x + b.w / 2, b.y + b.h / 2);
   }
+  function zoomAtCenter(factor) {
+    const x = (stage.clientWidth / 2 - tx) / zoom, y = (stage.clientHeight / 2 - ty) / zoom;
+    zoom = Math.min(5, Math.max(.002, zoom * factor));
+    center(x, y);
+  }
+  $('zoomIn').onclick = () => zoomAtCenter(1.4);
+  $('zoomOut').onclick = () => zoomAtCenter(1 / 1.4);
   mini.onclick = e => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(mini.getScreenCTM().inverse());
     center(p.x, p.y);
@@ -261,6 +311,29 @@
       path.classList.toggle('dim', !!selected && !highlight);
     }
   }
+  function relatedNotes(id) {
+    $('related').replaceChildren();
+    for (const [label, adj] of [['直接前置', previous], ['直接后置', next]]) {
+      const ids = [...adj.get(id)].filter(other => visible.has(other)).sort(sort);
+      if (!ids.length) continue;
+      const section = document.createElement('details'), title = document.createElement('summary');
+      section.open = true;
+      title.textContent = label + ' · ' + ids.length;
+      section.append(title);
+      for (const other of ids) {
+        const button = document.createElement('button');
+        button.textContent = other;
+        button.onclick = () => locate(nodes.get(other));
+        section.append(button);
+      }
+      $('related').append(section);
+    }
+  }
+  function locate(n) {
+    select(n.id);
+    zoom = Math.max(zoom, 1);
+    center(n.x, n.y);
+  }
   function select(id) {
     selected = id;
     $('detail').hidden = !id;
@@ -268,12 +341,22 @@
       const n = nodes.get(id);
       $('nodeName').textContent = id;
       $('nodeClass').textContent = n.cls.map(p => p.join(' / ')).join(' · ');
-      $('nodeSummary').textContent = n.one;
+      $('nodeSummary').replaceChildren();
+      const inline = n.one.replace(/\\\((.*?)\\\)/g, '$1');
+      for (const [i, part] of inline.split(/\*\*(.+?)\*\*/g).entries()) {
+        if (i % 2) {
+          const strong = document.createElement('strong');
+          strong.textContent = part;
+          $('nodeSummary').append(strong);
+        } else $('nodeSummary').append(part);
+      }
       $('nodeStats').textContent = stats(n) + ' · 直接后置 ' + next.get(id).size + ' 个';
       const a = $('openNote');
       a.hidden = !n.file;
       if (n.file) a.href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent(n.file);
       else a.removeAttribute('href');
+      relatedNotes(id);
+      $('detail').scrollTop = 0;
     }
     focus();
   }
@@ -289,8 +372,14 @@
     }
     for (const e of paths) e.path.classList.toggle('hidden', !visible.has(e.s) || !visible.has(e.t));
     if (selected && !visible.has(selected)) select(null);
-    else focus();
+    else {
+      focus();
+      if (selected) relatedNotes(selected);
+    }
     $('count').textContent = visible.size + ' / ' + nodes.size + ' 个知识点';
+    const scope = courseFilter.size === courses.length ? null : courseFilter.size === 1 ? [...courseFilter][0] : undefined;
+    for (const [course, btn] of courseButtons) btn.setAttribute('aria-pressed', String(scope === course));
+    $('scope').textContent = (scope === undefined ? '自选范围' : scope ?? '全库') + ' · 上方为前置，虚线为任选';
     $('timelineLabel').textContent = step ? step + ' / ' + steps.length + ' · ' + steps[step-1].join(' / ') : '0 / ' + steps.length + ' · 起点';
     $('empty').hidden = visible.size > 0;
     $('empty').textContent = !nodes.size ? '图中还没有知识点' : (step ? '当前筛选没有匹配的知识点' : '回放起点 · 向右拖动以显示讲次');
@@ -336,7 +425,7 @@
   $('colorMode').onchange = paint;
   $('tagAxis').onchange = paint;
   $('weight').onchange = geometry;
-  $('fit').onclick = fit;
+  $('fit').onclick = () => { select(null); fit(); };
   $('resetLayout').onclick = () => {
     moved.clear();
     persist();
@@ -355,9 +444,7 @@
     if (!jump || !q) return;
     if (first) {
       if (narrow.matches) panel(false);
-      zoom = Math.max(zoom, 1);
-      center(first.x, first.y);
-      select(first.id);
+      locate(first);
       $('status').textContent = '';
     } else $('status').textContent = '当前视图没有匹配的知识点。';
   }
@@ -410,7 +497,7 @@
     const title = element('title'), style = element('style');
     title.textContent = '知识先修图 · ' + visible.size + ' 个知识点';
     style.textContent = $('graphStyle').textContent;
-    root.append(title, style, element('rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: '#f4f7f4' }));
+    root.append(title, style, element('rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: '#ffffff' }));
     const drawing = scene.cloneNode(true);
     drawing.removeAttribute('transform');
     drawing.removeAttribute('id');
@@ -463,5 +550,17 @@
   paint();
   refresh();
   fit();
+  if (zoom < .3 && D.nodes.length) {
+    // 密集图从一处基础概念开始读。全览按钮始终可回到整图。
+    const roots = D.nodes.filter(n => !previous.get(n.id).size);
+    const first = roots.sort((a, b) => next.get(b.id).size - next.get(a.id).size || sort(a.id, b.id))[0];
+    if (first) {
+      if (!narrow.matches) select(first.id);
+      zoom = narrow.matches ? .8 : .9;
+      tx = stage.clientWidth / 2 - first.x * zoom;
+      ty = stage.clientHeight * .23 - first.y * zoom;
+      camera();
+    }
+  }
   new ResizeObserver(camera).observe(stage);
 })();

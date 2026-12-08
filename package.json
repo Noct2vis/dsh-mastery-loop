@@ -1,6 +1,6 @@
 {
   "name": "dsh-mastery-loop",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "malo for DeepSeek Harness, Codex and ChatGPT. 按知识图学习课程材料，再逐点练习、批改和复习。",
   "license": "MIT",
   "type": "module",

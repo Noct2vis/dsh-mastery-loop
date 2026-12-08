@@ -19,7 +19,7 @@ import { proficiency } from './ledger.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const VIEW_JS = join(HERE, 'graph-view.js');
 
-const PALETTE = ['#5B8FF9', '#61DDAA', '#F6BD16', '#7262FD', '#78D3F8', '#9661BC', '#F6903D', '#008685', '#F08BB4', '#65789B'];
+const PALETTE = ['#000000', '#757575', '#e0e0e0', '#1a1a1a', '#f5f5f5'];
 
 function fail(msg) {
   console.log('❌ ' + msg);
